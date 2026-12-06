@@ -271,8 +271,6 @@ type User struct {
 var (
 	ErrInvalidCredentials = &APIError{Code: http.StatusUnauthorized, Message: "Invalid credentials"}
 	ErrGuestNotConfigured = &APIError{Code: http.StatusForbidden, Message: "Guest access not configured"}
-	ErrNotAuthenticated   = &APIError{Code: http.StatusUnauthorized, Message: "Authentication required"}
-	ErrForbidden          = &APIError{Code: http.StatusForbidden, Message: "Admin access required"}
 )
 
 // APIError represents an API error
