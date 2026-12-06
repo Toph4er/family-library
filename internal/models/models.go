@@ -1,47 +1,49 @@
 package models
 
-import "encoding/json"
-
 // Book represents a book in the collection
 type Book struct {
-	ID                 int64   `json:"id" db:"id"`
-	ISBN               *string `json:"isbn,omitempty" db:"isbn"`
-	Title              string  `json:"title" db:"title"`
-	Subtitle           *string `json:"subtitle,omitempty" db:"subtitle"`
-	Authors            *string `json:"authors,omitempty" db:"authors"`           // JSON array
-	Illustrators       *string `json:"illustrators,omitempty" db:"illustrators"` // JSON array
-	Publisher          *string `json:"publisher,omitempty" db:"publisher"`
-	PublicationYear    *int    `json:"publication_year,omitempty" db:"publication_year"`
-	PageCount          *int    `json:"page_count,omitempty" db:"page_count"`
-	BookType           *string `json:"book_type,omitempty" db:"book_type"`
-	ReadingLevels      *string `json:"reading_levels,omitempty" db:"reading_levels"` // JSON array
-	Genres             *string `json:"genres,omitempty" db:"genres"`                 // JSON array
-	Themes             *string `json:"themes,omitempty" db:"themes"`                 // JSON array
-	Awards             *string `json:"awards,omitempty" db:"awards"`                 // JSON array
-	GiftFrom           *string `json:"gift_from,omitempty" db:"gift_from"`
-	GiftRelationship   *string `json:"gift_relationship,omitempty" db:"gift_relationship"`
-	DateReceived       *string `json:"date_received,omitempty" db:"date_received"`
-	Condition          *string `json:"condition,omitempty" db:"condition"`
-	Location           *string `json:"location,omitempty" db:"location"`
-	Source             string  `json:"source" db:"source"`
-	Notes              *string `json:"notes,omitempty" db:"notes"`
-	ChildRating        *int    `json:"child_rating,omitempty" db:"child_rating"`
-	Quantity           int     `json:"quantity" db:"quantity"`
-	ReadCount          int     `json:"read_count" db:"read_count"`
-	LastReadDate       *string `json:"last_read_date,omitempty" db:"last_read_date"`
-	CoverImageURL      *string `json:"cover_image_url,omitempty" db:"cover_image_url"`
-	CoverSource        *string `json:"cover_source,omitempty" db:"cover_source"`
-	DeweyDecimalClass  *string `json:"dewey_decimal_class,omitempty" db:"dewey_decimal_class"`
-	Description        *string `json:"description,omitempty" db:"description"`
-	Language           *string `json:"language,omitempty" db:"language"`
-	SubjectPlaces      *string `json:"subject_places,omitempty" db:"subject_places"` // JSON array
-	SubjectPeople      *string `json:"subject_people,omitempty" db:"subject_people"` // JSON array
-	SubjectTimes       *string `json:"subject_times,omitempty" db:"subject_times"`   // JSON array
-	AgeRange           *string `json:"age_range,omitempty" db:"age_range"`
-	Series             *string `json:"series,omitempty" db:"series"`
-	GuestVisibleFields string  `json:"-" db:"guest_visible_fields"`
-	CreatedAt          string  `json:"created_at" db:"created_at"`
-	UpdatedAt          string  `json:"updated_at" db:"updated_at"`
+	ID                int64   `json:"id" db:"id"`
+	ISBN              *string `json:"isbn,omitempty" db:"isbn"`
+	Title             string  `json:"title" db:"title"`
+	Subtitle          *string `json:"subtitle,omitempty" db:"subtitle"`
+	Authors           *string `json:"authors,omitempty" db:"authors"`           // JSON array
+	Illustrators      *string `json:"illustrators,omitempty" db:"illustrators"` // JSON array
+	Publisher         *string `json:"publisher,omitempty" db:"publisher"`
+	PublicationYear   *int    `json:"publication_year,omitempty" db:"publication_year"`
+	PageCount         *int    `json:"page_count,omitempty" db:"page_count"`
+	BookType          *string `json:"book_type,omitempty" db:"book_type"`
+	ReadingLevels     *string `json:"reading_levels,omitempty" db:"reading_levels"` // JSON array
+	Genres            *string `json:"genres,omitempty" db:"genres"`                 // JSON array
+	Themes            *string `json:"themes,omitempty" db:"themes"`                 // JSON array
+	Awards            *string `json:"awards,omitempty" db:"awards"`                 // JSON array
+	GiftFrom          *string `json:"gift_from,omitempty" db:"gift_from"`
+	GiftRelationship  *string `json:"gift_relationship,omitempty" db:"gift_relationship"`
+	DateReceived      *string `json:"date_received,omitempty" db:"date_received"`
+	Condition         *string `json:"condition,omitempty" db:"condition"`
+	Location          *string `json:"location,omitempty" db:"location"`
+	Source            string  `json:"source" db:"source"`
+	Notes             *string `json:"notes,omitempty" db:"notes"`
+	ChildRating       *int    `json:"child_rating,omitempty" db:"child_rating"`
+	Quantity          int     `json:"quantity" db:"quantity"`
+	ReadCount         int     `json:"read_count" db:"read_count"`
+	LastReadDate      *string `json:"last_read_date,omitempty" db:"last_read_date"`
+	CoverImageURL     *string `json:"cover_image_url,omitempty" db:"cover_image_url"`
+	CoverSource       *string `json:"cover_source,omitempty" db:"cover_source"`
+	DeweyDecimalClass *string `json:"dewey_decimal_class,omitempty" db:"dewey_decimal_class"`
+	Description       *string `json:"description,omitempty" db:"description"`
+	Language          *string `json:"language,omitempty" db:"language"`
+	SubjectPlaces     *string `json:"subject_places,omitempty" db:"subject_places"` // JSON array
+	SubjectPeople     *string `json:"subject_people,omitempty" db:"subject_people"` // JSON array
+	SubjectTimes      *string `json:"subject_times,omitempty" db:"subject_times"`   // JSON array
+	AgeRange          *string `json:"age_range,omitempty" db:"age_range"`
+	Series            *string `json:"series,omitempty" db:"series"`
+	// GuestVisibleFields is DEPRECATED: the settings-row default_guest_visibility
+	// is the canonical guest-visibility source (see Book.ApplyVisibility). The
+	// column is no longer written or read by application code; it is kept in
+	// the schema for existing rows only - do not build on it.
+	GuestVisibleFields string `json:"-" db:"guest_visible_fields"`
+	CreatedAt          string `json:"created_at" db:"created_at"`
+	UpdatedAt          string `json:"updated_at" db:"updated_at"`
 }
 
 // ApplyVisibility nils out the pointer fields the admin has marked
@@ -144,21 +146,6 @@ func (b *Book) ApplyVisibility(v map[string]bool) {
 	if !v["age_range"] {
 		b.AgeRange = nil
 	}
-}
-
-// FilterForGuest nils out fields that are not visible to guests, based on the
-// GuestVisibleFields JSON blob stored per-book. Only pointer fields are
-// affected — a field marked false (or absent) has its pointer set to nil so
-// it omits from JSON output (omitempty) or appears empty in templates.
-func (b *Book) FilterForGuest() {
-	if b.GuestVisibleFields == "" {
-		return
-	}
-	var visibility map[string]bool
-	if err := json.Unmarshal([]byte(b.GuestVisibleFields), &visibility); err != nil {
-		return // malformed JSON — leave as-is
-	}
-	b.ApplyVisibility(visibility)
 }
 
 // WishlistItem represents a book on the wishlist

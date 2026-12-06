@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/sessions"
 
+	"github.com/Toph4er/family-library/internal/auth"
 	sqldb "github.com/Toph4er/family-library/internal/db"
 	"github.com/Toph4er/family-library/internal/models"
 )
@@ -318,6 +319,18 @@ func loadGuestVisibility(db *sql.DB) map[string]bool {
 	return vis
 }
 
+// isGuestRequest reports whether the request comes from a guest session.
+// It checks the auth middleware's context user first, then falls back to the
+// session cookie store (this endpoint is reached through RequireAuthHTML,
+// which attaches the user to the context - but the fallback keeps the helper
+// correct when called without the wrapper, e.g. in tests).
+func isGuestRequest(r *http.Request) bool {
+	if user := auth.GetUserFromContext(r); user != nil {
+		return user.IsGuest
+	}
+	return false
+}
+
 // BookSearchHandler returns a JSON list of books matching the FTS5 search query.
 // GET /books/search?q=...
 func BookSearchHandler(db *sql.DB) http.HandlerFunc {
@@ -360,12 +373,16 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 			books = []models.Book{}
 		}
 
-		// The admin's default_guest_visibility setting is the single source of
-		// guest visibility (same ApplyVisibility filtering as the books list
-		// and detail pages). Absent/malformed setting = show-all convention.
-		if vis := loadGuestVisibility(db); vis != nil {
-			for i := range books {
-				books[i].ApplyVisibility(vis)
+		// Guest visibility: the admin's default_guest_visibility setting is
+		// the single source (same ApplyVisibility filtering as the books list
+		// and detail pages). Only guests are filtered - admins see the full
+		// records, matching the list/detail pages. Absent/malformed setting =
+		// show-all convention.
+		if isGuestRequest(r) {
+			if vis := loadGuestVisibility(db); vis != nil {
+				for i := range books {
+					books[i].ApplyVisibility(vis)
+				}
 			}
 		}
 

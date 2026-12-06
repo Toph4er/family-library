@@ -26,7 +26,7 @@ func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) er
 		publication_year, page_count, book_type, reading_levels, genres, themes, awards,
 		gift_from, gift_relationship, date_received, condition, location, notes, child_rating,
 		quantity, read_count, last_read_date, cover_image_url, cover_source, dewey_decimal_class, 
-		language, subject_places, subject_people, subject_times, series, age_range, guest_visible_fields) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		language, subject_places, subject_people, subject_times, series, age_range) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	result, err := r.db.ExecContext(ctx, query,
 		db.StrToNullString(book.ISBN), book.Title, db.StrToNullString(book.Subtitle),
@@ -43,7 +43,7 @@ func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) er
 		db.StrToNullString(book.DeweyDecimalClass), db.StrToNullString(book.Language),
 		db.StrToNullString(book.SubjectPlaces), db.StrToNullString(book.SubjectPeople),
 		db.StrToNullString(book.SubjectTimes), db.StrToNullString(book.Series),
-		db.StrToNullString(book.AgeRange), book.GuestVisibleFields,
+		db.StrToNullString(book.AgeRange),
 	)
 
 	if err != nil {

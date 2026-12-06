@@ -61,8 +61,8 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 				gift_from, gift_relationship, date_received,
 				condition, location, notes,
 				child_rating, quantity, read_count, last_read_date, cover_image_url, cover_source, dewey_decimal_class, language,
-				subject_places, subject_people, subject_times, series, age_range, guest_visible_fields
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				subject_places, subject_people, subject_times, series, age_range
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`
 
 		result, err := db.Exec(query,
@@ -94,7 +94,6 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 			ptrIfNonEmpty(r.FormValue("subject_times")),
 			ptrIfNonEmpty(r.FormValue("series")),
 			ptrIfNonEmpty(r.FormValue("age_range")),
-			defaultGuestVisibleFields(),
 		)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {

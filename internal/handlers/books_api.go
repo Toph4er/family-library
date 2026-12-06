@@ -15,47 +15,6 @@ import (
 	"github.com/Toph4er/family-library/internal/validation"
 )
 
-// defaultGuestVisibleFields returns the default JSON blob for guest visibility.
-func defaultGuestVisibleFields() string {
-	fields := map[string]bool{
-		"title":               true,
-		"subtitle":            true,
-		"authors":             true,
-		"illustrators":        true,
-		"publisher":           true,
-		"publication_year":    true,
-		"page_count":          true,
-		"quantity":            true,
-		"book_type":           true,
-		"reading_levels":      true,
-		"genres":              true,
-		"themes":              true,
-		"awards":              true,
-		"gift_from":           true,
-		"gift_relationship":   true,
-		"child_rating":        true,
-		"read_count":          true,
-		"cover_image_url":     true,
-		"cover_source":        true,
-		"dewey_decimal_class": true,
-		"description":         true,
-		"language":            true,
-		"subject_places":      true,
-		"subject_people":      true,
-		"subject_times":       true,
-		"series":              true,
-		"age_range":           true,
-		"isbn":                false,
-		"condition":           false,
-		"location":            false,
-		"notes":               false,
-		"date_received":       false,
-		"last_read_date":      false,
-	}
-	b, _ := json.Marshal(fields)
-	return string(b)
-}
-
 // LookupISBNHandler looks up book metadata by ISBN without creating a record.
 func LookupISBNHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
