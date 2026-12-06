@@ -171,7 +171,7 @@ func TestHTMLCreateBookHandler_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -213,7 +213,7 @@ func TestHTMLCreateBookHandler_MissingTitle(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -242,7 +242,7 @@ func TestHTMLCreateBookHandler_DuplicateISBN(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -264,7 +264,7 @@ func TestHTMLCreateBookHandler_NotAuthenticated(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(repository.NewBookRepository(env.db)))
 
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -300,7 +300,7 @@ func TestHTMLUpdateBookHandler_Success(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -350,7 +350,7 @@ func TestHTMLUpdateBookHandler_ClearFieldToNull(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -389,7 +389,7 @@ func TestHTMLUpdateBookHandler_NotFound(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", "999")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(repository.NewBookRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)

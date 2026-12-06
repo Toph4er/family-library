@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -38,7 +39,12 @@ func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) er
 		db.StrToNullString(book.DateReceived), db.StrToNullString(book.Condition),
 		db.StrToNullString(book.Location), db.StrToNullString(book.Notes),
 		db.IntToNullInt64(book.ChildRating), book.Quantity, 0, nil,
-		nil, "none",
+		nil, func() string {
+			if book.CoverSource != nil && *book.CoverSource != "" {
+				return *book.CoverSource
+			}
+			return "none"
+		}(),
 		db.StrToNullString(book.DeweyDecimalClass), db.StrToNullString(book.Language),
 		db.StrToNullString(book.SubjectPlaces), db.StrToNullString(book.SubjectPeople),
 		db.StrToNullString(book.SubjectTimes), db.StrToNullString(book.Series),
@@ -167,8 +173,13 @@ func (r *sqliteBookRepository) UpdatePartial(ctx context.Context, id int64, inpu
 		args = append(args, db.StrToNullString(input.Location))
 	}
 	if input.Notes != nil {
-		sets = append(sets, "notes = ?")
-		args = append(args, db.StrToNullString(input.Notes))
+		// Blank string means "clear": store NULL, not empty string.
+		if *input.Notes == "" {
+			sets = append(sets, "notes = NULL")
+		} else {
+			sets = append(sets, "notes = ?")
+			args = append(args, db.StrToNullString(input.Notes))
+		}
 	}
 	if input.ChildRating != nil {
 		sets = append(sets, "child_rating = ?")
@@ -223,23 +234,26 @@ func (r *sqliteBookRepository) UpdatePartial(ctx context.Context, id int64, inpu
 		args = append(args, db.StrToNullString(input.SubjectTimes))
 	}
 
-	if len(sets) == 0 {
-		return fmt.Errorf("update book: no fields to update")
-	}
-
+	// An empty form still needs a valid UPDATE: refresh updated_at so the row
+	// is matched (and 404 detection works) even when no field changes.
 	sets = append(sets, "updated_at = CURRENT_TIMESTAMP")
 	args = append(args, id)
 
 	//#nosec G202 -- sets contains only hardcoded column names, not user input
 	query := "UPDATE books SET " + strings.Join(sets, ", ") + " WHERE id = ?"
-	result, err := r.db.ExecContext(ctx, query, args...)
-	if err != nil {
+	if _, err := r.db.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("update book: %w", err)
 	}
 
-	rowsAffected, _ := result.RowsAffected()
-	if rowsAffected == 0 {
-		return fmt.Errorf("update book: no rows affected")
+	// SQLite reports 0 rows changed when the UPDATE is a no-op (every value
+	// identical). Only a genuinely missing row may surface ErrNoRows; the
+	// handler maps any other error to 500, so don't invent a 404 here.
+	var exists int
+	if err := r.db.QueryRowContext(ctx, "SELECT 1 FROM books WHERE id = ?", id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("update book: %w", err)
+		}
+		return fmt.Errorf("update book: existence check: %w", err)
 	}
 
 	return nil

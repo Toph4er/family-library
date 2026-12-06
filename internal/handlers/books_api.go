@@ -18,7 +18,7 @@ import (
 // LookupISBNHandler looks up book metadata by ISBN without creating a record.
 func LookupISBNHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		isbn := strings.ReplaceAll(strings.TrimSpace(r.URL.Query().Get("isbn")), "-", "")
+		isbn := repository.NormalizeISBN(r.URL.Query().Get("isbn"))
 
 		var errs validation.Errors
 		errs.Required("isbn", isbn)

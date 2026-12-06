@@ -2,6 +2,7 @@ package pages
 
 import (
 	"database/sql"
+	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"net/http"
 
@@ -21,16 +22,8 @@ func RenderLandingPage(tmpl *template.Template, db *sql.DB, store *sessions.Cook
 			return
 		}
 
-		siteName := "Our Library"
-		siteTagline := "A woodland fairy tale collection"
-
-		var nameVal, taglineVal sql.NullString
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "site_name").Scan(&nameVal); err == nil {
-			siteName = nameVal.String
-		}
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "site_tagline").Scan(&taglineVal); err == nil {
-			siteTagline = taglineVal.String
-		}
+		siteName := webtpl.SettingString(db, "site_name", "Our Library")
+		siteTagline := webtpl.SettingString(db, "site_tagline", "A woodland fairy tale collection")
 
 		ctx.SiteName = siteName
 		ctx.SiteTagline = siteTagline

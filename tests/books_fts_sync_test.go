@@ -42,7 +42,7 @@ func ftsMatchCount(t *testing.T, env *testEnv, q string) int {
 // createBookViaAPI posts form to POST /books/create and returns the new book ID.
 func createBookViaAPI(t *testing.T, env *testEnv, form string) int64 {
 	t.Helper()
-	handler := handlers.HTMLCreateBookHandler(env.db)
+	handler := handlers.HTMLCreateBookHandler(repository.NewBookRepository(env.db))
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestBookUpdate_SyncsToFTS(t *testing.T) {
 	env := setupTestEnv(t)
 	id := createBookViaAPI(t, env, "title=Old+Title+Here&isbn=111111&authors=Someone")
 
-	handler := handlers.HTMLUpdateBookHandler(env.db)
+	handler := handlers.HTMLUpdateBookHandler(repository.NewBookRepository(env.db))
 	req := httptest.NewRequest("POST", "/books/0/update",
 		strings.NewReader("title=Brand+New+Title&isbn=111111&authors=Someone"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

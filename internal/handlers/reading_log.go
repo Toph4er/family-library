@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -174,12 +175,10 @@ func loadReadingLogReaders(db *sql.DB) ([]readerOption, error) {
 	return readers, fmRows.Err()
 }
 
-// loadReadingLogTZ loads the configured user timezone (defaults to America/New_York).
+// loadReadingLogTZ loads the configured user timezone via SettingsRepository
+// (D7), defaulting to America/New_York.
 func loadReadingLogTZ(db *sql.DB) *time.Location {
-	var userTZ string
-	if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "user_timezone").Scan(&userTZ); err != nil || userTZ == "" {
-		userTZ = "America/New_York"
-	}
+	userTZ := repository.NewSettingsRepository(db).GetValueOrDefault(context.Background(), "user_timezone", "America/New_York")
 	tz, tzErr := time.LoadLocation(userTZ)
 	if tzErr != nil {
 		return time.Local

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/Toph4er/family-library/internal/weberr"
+	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -108,32 +109,18 @@ func IsHTMXRequest(r *http.Request) bool {
 	return isHTMXRequest(r)
 }
 
-// loadUserTimezone reads the user_timezone setting and returns it.
-// Falls back to "America/New_York" if the setting is missing or db is nil.
+// Settings reads go through the single webtpl settings accessor (D7). The
+// repository.SettingsRepository exists for the handlers layer; pages cannot
+// import repository (import cycle: repository -> handlers/pages), so both
+// share webtpl.SettingString instead of duplicating the SQL.
 func loadUserTimezone(db *sql.DB) string {
-	if db == nil {
-		return "America/New_York"
-	}
-	var val string
-	err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "user_timezone").Scan(&val)
-	if err != nil || val == "" {
-		return "America/New_York"
-	}
-	return val
+	return webtpl.SettingString(db, "user_timezone", "America/New_York")
 }
 
 // loadActiveTheme reads the active_theme setting and returns the resolved Theme.
 // Falls back to WoodlandFairytale if the setting is missing, unknown, or db is nil.
 func loadActiveTheme(db *sql.DB) theme.Theme {
-	if db == nil {
-		return theme.WoodlandFairytale()
-	}
-	var val string
-	err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "active_theme").Scan(&val)
-	if err != nil || val == "" {
-		return theme.WoodlandFairytale()
-	}
-	return theme.GetThemeByID(val)
+	return theme.GetThemeByID(webtpl.SettingString(db, "active_theme", theme.WoodlandFairytale().ID))
 }
 
 // isHTMXRequest checks if the request originated from HTMX.

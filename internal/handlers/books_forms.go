@@ -2,25 +2,30 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Toph4er/family-library/internal/models"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
 )
 
 // HTMLCreateBookHandler handles POST /books/create.
-func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
+// The SQL lives in BookRepository.Create (D7): the form only parses and
+// validates input.
+func HTMLCreateBookHandler(bookRepo repository.BookRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid request")
 			return
 		}
-
 		title := strings.TrimSpace(r.FormValue("title"))
-		isbn := strings.ReplaceAll(strings.TrimSpace(r.FormValue("isbn")), "-", "")
+		isbn := repository.NormalizeISBN(r.FormValue("isbn"))
 
 		var errs validation.Errors
 		errs.Required("Title", title)
@@ -30,7 +35,6 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		coverSource := "none"
 		childRatingStr := r.FormValue("child_rating")
 		var childRating *int
 		if childRatingStr != "" {
@@ -53,49 +57,47 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		query := `
-			INSERT INTO books (
-				isbn, title, subtitle, authors, illustrators,
-				publisher, publication_year, page_count, book_type,
-				reading_levels, genres, themes, awards,
-				gift_from, gift_relationship, date_received,
-				condition, location, notes,
-				child_rating, quantity, read_count, last_read_date, cover_image_url, cover_source, dewey_decimal_class, language,
-				subject_places, subject_people, subject_times, series, age_range
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`
+		formStr := func(name string) *string {
+			s := strings.TrimSpace(r.FormValue(name))
+			if s == "" {
+				return nil
+			}
+			return &s
+		}
 
-		result, err := db.Exec(query,
-			ptrIfNonEmpty(isbn), title,
-			ptrIfNonEmpty(r.FormValue("subtitle")),
-			ptrIfNonEmpty(r.FormValue("authors")),
-			ptrIfNonEmpty(r.FormValue("illustrators")),
-			ptrIfNonEmpty(r.FormValue("publisher")),
-			pubYear, pageCount,
-			ptrIfNonEmpty(r.FormValue("book_type")),
-			ptrIfNonEmpty(r.FormValue("reading_levels")),
-			ptrIfNonEmpty(r.FormValue("genres")),
-			ptrIfNonEmpty(r.FormValue("themes")),
-			ptrIfNonEmpty(r.FormValue("awards")),
-			ptrIfNonEmpty(r.FormValue("gift_from")),
-			ptrIfNonEmpty(r.FormValue("gift_relationship")),
-			ptrIfNonEmpty(r.FormValue("date_received")),
-			ptrIfNonEmpty(r.FormValue("condition")),
-			ptrIfNonEmpty(r.FormValue("location")),
-			ptrIfNonEmpty(r.FormValue("notes")),
-			childRating,
-			nil, // last_read_date
-			ptrIfNonEmpty(r.FormValue("cover_image_url")),
-			coverSource,
-			ptrIfNonEmpty(r.FormValue("dewey_decimal_class")),
-			ptrIfNonEmpty(r.FormValue("language")),
-			ptrIfNonEmpty(r.FormValue("subject_places")),
-			ptrIfNonEmpty(r.FormValue("subject_people")),
-			ptrIfNonEmpty(r.FormValue("subject_times")),
-			ptrIfNonEmpty(r.FormValue("series")),
-			ptrIfNonEmpty(r.FormValue("age_range")),
-		)
-		if err != nil {
+		book := &models.Book{
+			ISBN:              &isbn,
+			Title:             title,
+			Subtitle:          formStr("subtitle"),
+			Authors:           formStr("authors"),
+			Illustrators:      formStr("illustrators"),
+			Publisher:         formStr("publisher"),
+			PublicationYear:   pubYear,
+			PageCount:         pageCount,
+			BookType:          formStr("book_type"),
+			ReadingLevels:     formStr("reading_levels"),
+			Genres:            formStr("genres"),
+			Themes:            formStr("themes"),
+			Awards:            formStr("awards"),
+			GiftFrom:          formStr("gift_from"),
+			GiftRelationship:  formStr("gift_relationship"),
+			DateReceived:      formStr("date_received"),
+			Condition:         formStr("condition"),
+			Location:          formStr("location"),
+			Notes:             formStr("notes"),
+			ChildRating:       childRating,
+			CoverImageURL:     formStr("cover_image_url"),
+			DeweyDecimalClass: formStr("dewey_decimal_class"),
+			Language:          formStr("language"),
+			SubjectPlaces:     formStr("subject_places"),
+			SubjectPeople:     formStr("subject_people"),
+			SubjectTimes:      formStr("subject_times"),
+			Series:            formStr("series"),
+			AgeRange:          formStr("age_range"),
+			CoverSource:       func() *string { s := "none"; return &s }(),
+		}
+
+		if err := bookRepo.Create(r.Context(), book); err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				HTMLResponseMessage(w, r, http.StatusConflict, "A book with this ISBN already exists")
 				return
@@ -104,16 +106,23 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		id, _ := result.LastInsertId()
-		w.Header().Set("HX-Redirect", "/books/"+strconv.FormatInt(id, 10))
+		w.Header().Set("HX-Redirect", "/books/"+strconv.FormatInt(book.ID, 10))
 		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
 // HTMLUpdateBookHandler handles POST /books/{id}/update.
-func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
+// The SQL lives in BookRepository.UpdatePartial (D7): the form only parses
+// and validates input. Empty form fields clear the column (nil pointer),
+// matching the pre-D7 behavior where every parsed field was always SET.
+func HTMLUpdateBookHandler(bookRepo repository.BookRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
+		if idStr == "" {
+			// Dropped RouteCtx (middleware replaced the request context):
+			// fall back to the trailing path segment.
+			idStr = path.Base(r.URL.Path)
+		}
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid book ID")
@@ -126,7 +135,7 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		title := strings.TrimSpace(r.FormValue("title"))
-		isbn := strings.ReplaceAll(strings.TrimSpace(r.FormValue("isbn")), "-", "")
+		isbn := repository.NormalizeISBN(r.FormValue("isbn"))
 
 		var errs validation.Errors
 		errs.Required("Title", title)
@@ -136,54 +145,65 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		sets := []updateField{
-			{column: "isbn", value: ptrIfNonEmpty(isbn)},
-			{column: "title", value: ptrIfNonEmpty(title)},
+		input := &models.UpdateBookRequest{
+			ISBN:              &isbn,
+			Title:             &title,
+			Subtitle:          formFieldPtr(r.FormValue("subtitle")),
+			Authors:           formFieldPtr(r.FormValue("authors")),
+			Illustrators:      formFieldPtr(r.FormValue("illustrators")),
+			Publisher:         formFieldPtr(r.FormValue("publisher")),
+			BookType:          checkFieldPtr(r.FormValue("book_type")),
+			ReadingLevels:     formFieldPtr(r.FormValue("reading_levels")),
+			Genres:            formFieldPtr(r.FormValue("genres")),
+			Themes:            formFieldPtr(r.FormValue("themes")),
+			Awards:            formFieldPtr(r.FormValue("awards")),
+			GiftFrom:          formFieldPtr(r.FormValue("gift_from")),
+			GiftRelationship:  formFieldPtr(r.FormValue("gift_relationship")),
+			DateReceived:      formFieldPtr(r.FormValue("date_received")),
+			Condition:         checkFieldPtr(r.FormValue("condition")),
+			Location:          formFieldPtr(r.FormValue("location")),
+			Notes:             formFieldPtr(r.FormValue("notes")),
+			CoverImageURL:     formFieldPtr(r.FormValue("cover_image_url")),
+			DeweyDecimalClass: formFieldPtr(r.FormValue("dewey_decimal_class")),
+			Language:          formFieldPtr(r.FormValue("language")),
+			SubjectPlaces:     formFieldPtr(r.FormValue("subject_places")),
+			SubjectPeople:     formFieldPtr(r.FormValue("subject_people")),
+			SubjectTimes:      formFieldPtr(r.FormValue("subject_times")),
+			Series:            formFieldPtr(r.FormValue("series")),
+			AgeRange:          formFieldPtr(r.FormValue("age_range")),
 		}
 
-		stringFields := []string{
-			"subtitle", "authors", "illustrators", "publisher", "book_type",
-			"reading_levels", "genres", "themes", "awards", "gift_from",
-			"gift_relationship", "date_received", "condition", "location",
-			"notes", "cover_image_url", "dewey_decimal_class", "language",
-			"subject_places", "subject_people", "subject_times", "series", "age_range",
-		}
-		for _, name := range stringFields {
-			sets = append(sets, updateField{column: name, value: ptrIfNonEmpty(strings.TrimSpace(r.FormValue(name)))})
-		}
-
-		for _, name := range []string{"publication_year", "page_count", "child_rating"} {
+		// Blank numeric fields clear the column; invalid (non-numeric) input
+		// also clears it, matching the pre-D7 behavior.
+		formInt := func(name string) *int {
 			v := strings.TrimSpace(r.FormValue(name))
 			if v != "" {
 				if n, err := strconv.Atoi(v); err == nil {
-					sets = append(sets, updateField{column: name, value: &n})
-				} else {
-					sets = append(sets, updateField{column: name, value: nil})
+					return &n
 				}
-			} else {
-				sets = append(sets, updateField{column: name, value: nil})
 			}
+			return nil
 		}
+		input.PublicationYear = formInt("publication_year")
+		input.PageCount = formInt("page_count")
+		input.ChildRating = formInt("child_rating")
 
 		qv := strings.TrimSpace(r.FormValue("quantity"))
 		if qv != "" {
 			if n, err := strconv.Atoi(qv); err == nil && n >= 1 {
-				sets = append(sets, updateField{column: "quantity", value: &n})
+				input.Quantity = &n
 			} else {
-				sets = append(sets, updateField{column: "quantity", value: nil})
+				input.Quantity = nil
 			}
 		} else {
-			sets = append(sets, updateField{column: "quantity", value: nil})
+			input.Quantity = nil
 		}
 
-		sets = append(sets, rawField("updated_at", "CURRENT_TIMESTAMP"))
-
-		setClause, args := buildUpdateClauses(sets)
-		args = append(args, id)
-
-		query := "UPDATE books SET " + setClause + " WHERE id = ?" // #nosec G202 -- Column names are hardcoded
-		result, err := db.Exec(query, args...)
-		if err != nil {
+		if err := bookRepo.UpdatePartial(r.Context(), id, input); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				HTMLResponseMessage(w, r, http.StatusNotFound, "Book not found")
+				return
+			}
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				HTMLResponseMessage(w, r, http.StatusConflict, "A book with this ISBN already exists")
 				return
@@ -192,13 +212,38 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		rowsAffected, _ := result.RowsAffected()
-		if rowsAffected == 0 {
-			HTMLResponseMessage(w, r, http.StatusNotFound, "Book not found")
-			return
-		}
-
 		w.Header().Set("HX-Redirect", "/books/"+strconv.FormatInt(id, 10))
 		HTMLResponseNoBody(w, http.StatusOK)
 	}
+}
+
+// formFieldPtr ALWAYS returns a non-nil pointer (trimmed) so the HTML form's
+// full-field-set semantics hold: a blank input is a deliberate clear (SET
+// column = NULL), while UpdatePartial's nil means "field not provided".
+// Empty string becomes NULL (not "") so cleared columns stay
+// indistinguishable from never-set ones.
+func formFieldPtr(v string) *string {
+	s := strings.TrimSpace(v)
+	if s == "" {
+		return strPtrNil()
+	}
+	return &s
+}
+
+// strPtrNil returns a non-nil pointer to the empty string. Named to be
+// obvious at call sites that this is deliberate, not an accidental nil.
+func strPtrNil() *string {
+	s := ""
+	return &s
+}
+
+// checkFieldPtr returns nil for blank input on CHECK-constrained columns
+// (book_type, condition): an empty string would violate the column CHECK,
+// so blank means "leave unchanged" there.
+func checkFieldPtr(v string) *string {
+	s := strings.TrimSpace(v)
+	if s == "" {
+		return nil
+	}
+	return &s
 }

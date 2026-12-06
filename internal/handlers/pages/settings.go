@@ -2,8 +2,8 @@ package pages
 
 import (
 	"database/sql"
-	"encoding/json"
 	"github.com/Toph4er/family-library/internal/weberr"
+	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"net/http"
 
@@ -112,12 +112,8 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		}
 		ctx.FamilyMembers = familyMembers
 
-		// Load default guest visibility
-		var defaultVisibility string
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "default_guest_visibility").Scan(&defaultVisibility); err == nil {
-			ctx.DefaultGuestVisibility = make(map[string]bool)
-			_ = json.Unmarshal([]byte(defaultVisibility), &ctx.DefaultGuestVisibility)
-		}
+		// Load default guest visibility (single settings accessor, D7)
+		ctx.DefaultGuestVisibility = webtpl.SettingGuestVisibility(db)
 
 		// Load available themes
 		ctx.AvailableThemes = theme.AvailableThemes()

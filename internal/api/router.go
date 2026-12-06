@@ -184,10 +184,10 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 
 	// Book form POST handlers (admin only)
 	r.Post("/books/create", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateBookHandler(database))).ServeHTTP(w, r)
+		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateBookHandler(bookRepo))).ServeHTTP(w, r)
 	})
 	r.Post("/books/{id}/update", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateBookHandler(database))).ServeHTTP(w, r)
+		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateBookHandler(bookRepo))).ServeHTTP(w, r)
 	})
 	// Wishlist (session-auth required for viewing — Guests or Admin;
 	// anonymous visitors are redirected to /login exactly like /books and

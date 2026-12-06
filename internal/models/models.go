@@ -170,7 +170,11 @@ type WishlistItem struct {
 	IsAdmin bool `json:"-"`
 }
 
-// UpdateBookRequest represents a book update request body
+// UpdateBookRequest represents a book update request body.
+// Nil vs non-nil distinguishes "not provided" from "clear the column":
+// UpdatePartial SETs every non-nil field (null when the value is empty).
+// The HTML book-form always provides the full field set, so blank inputs
+// clear their columns.
 type UpdateBookRequest struct {
 	ISBN              *string `json:"isbn"`
 	Title             *string `json:"title"`

@@ -2,8 +2,8 @@ package pages
 
 import (
 	"database/sql"
-	"encoding/json"
 	"github.com/Toph4er/family-library/internal/weberr"
+	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"log"
 	"net/http"
@@ -305,23 +305,7 @@ func RenderBookFormPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 // SQL the SettingsRepository uses. The repository wiring lives one layer up
 // (api/router.go -> handlers -> repository.SettingsRepository).
 func loadGuestVisibility(db *sql.DB) map[string]bool {
-	if db == nil {
-		return nil
-	}
-	var value string
-	if err := db.QueryRow(
-		"SELECT value FROM settings WHERE key = 'default_guest_visibility'",
-	).Scan(&value); err != nil {
-		return nil
-	}
-	if value == "" {
-		return nil
-	}
-	var vis map[string]bool
-	if err := json.Unmarshal([]byte(value), &vis); err != nil {
-		return nil
-	}
-	return vis
+	return webtpl.SettingGuestVisibility(db)
 }
 
 // isGuestRequest reports whether the request comes from a guest session.

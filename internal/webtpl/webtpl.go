@@ -5,6 +5,7 @@
 package webtpl
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -225,4 +226,38 @@ func LoadFragments(dir string) (*template.Template, error) {
 		return nil, fmt.Errorf("no fragment templates found in %s", pattern)
 	}
 	return template.New("").Funcs(FuncMap()).ParseFiles(files...)
+}
+
+// SettingString reads a single settings value, returning fallback when the
+// key is missing, empty, or the query fails. Single settings accessor for
+// read paths that cannot import the repository package (import-cycle
+// constraint: repository -> handlers/pages -> repository is not allowed);
+// the repository SettingsRepository uses the same SQL shape.
+func SettingString(db *sql.DB, key, fallback string) string {
+	if db == nil {
+		return fallback
+	}
+	var val string
+	err := db.QueryRow("SELECT value FROM settings WHERE key = ?", key).Scan(&val)
+	if err != nil || val == "" {
+		return fallback
+	}
+	return val
+}
+
+// SettingGuestVisibility decodes the default_guest_visibility blob. Returns
+// nil when the setting is missing, empty, or malformed (show-all convention).
+func SettingGuestVisibility(db *sql.DB) map[string]bool {
+	if db == nil {
+		return nil
+	}
+	var value string
+	if err := db.QueryRow("SELECT value FROM settings WHERE key = 'default_guest_visibility'").Scan(&value); err != nil || value == "" {
+		return nil
+	}
+	var vis map[string]bool
+	if err := json.Unmarshal([]byte(value), &vis); err != nil {
+		return nil
+	}
+	return vis
 }

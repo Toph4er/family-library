@@ -67,6 +67,8 @@ func (r *sqliteSettingsRepository) List(ctx context.Context) ([]*models.Setting,
 // is missing, empty, or the query fails. The single scalar settings accessor
 // (replaces the inline SELECT ... FROM settings queries scattered across the
 // pages and reading-log handlers).
+// GetValueOrDefault reads a settings value, returning fallback when the key
+// is missing or empty. This is the single settings accessor for read paths.
 func (r *sqliteSettingsRepository) GetValueOrDefault(ctx context.Context, key, fallback string) string {
 	var val string
 	if err := r.db.QueryRowContext(ctx,
