@@ -14,6 +14,7 @@ import (
 
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/handlers"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"github.com/Toph4er/family-library/internal/middleware"
 	"github.com/Toph4er/family-library/internal/repository"
 )
@@ -1159,9 +1160,9 @@ func TestBuildPageContext_CSRFTokenWithAuthHTMLMiddleware(t *testing.T) {
 	// in context. buildPageContext should still be able to read the CSRF
 	// token from the session store.
 	r := chi.NewRouter()
-	var capturedCtx handlers.PageContextForTest
+	var capturedCtx pages.BaseContext
 	r.Handle("/test", env.auth.RequireAuthHTML(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedCtx = handlers.BuildPageContextForTest(r, env.auth.Store(), auth.SessionID)
+		capturedCtx = pages.BuildPageContextForTest(r, env.auth.Store(), auth.SessionID)
 		w.WriteHeader(http.StatusOK)
 	})))
 

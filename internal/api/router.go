@@ -16,8 +16,10 @@ import (
 
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/handlers"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"github.com/Toph4er/family-library/internal/middleware"
 	"github.com/Toph4er/family-library/internal/repository"
+	"github.com/Toph4er/family-library/internal/services"
 )
 
 // RouterConfig holds optional dependencies for the router.
@@ -104,7 +106,7 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 	// now 405s via chi's method routing.
 	r.Post("/logout", csrf(handlers.RenderLogoutSuccess(cfg.Templates["logout"], database, authSvc)).ServeHTTP)
 	r.Get("/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.RenderDashboardPage(cfg.Templates["dashboard"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.RenderDashboardPage(cfg.Templates["dashboard"], services.NewDashboardService(database), authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 
 	// -- HTMX UI routes (form-encoded, return HTML fragments or HX-Redirect) --
@@ -152,21 +154,21 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 	})
 
 	// / — public landing page; authenticated users are redirected to /books
-	r.Get("/", handlers.RenderLandingPage(cfg.Templates["landing"], database, authSvc.Store(), auth.SessionID))
+	r.Get("/", pages.RenderLandingPage(cfg.Templates["landing"], database, authSvc.Store(), auth.SessionID))
 
 	// Protected page routes use HTML-aware middleware (redirects instead of JSON)
 	r.Get("/books", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.RenderBooksPage(cfg.Templates["books"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.RenderBooksPage(cfg.Templates["books"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 	r.Get("/books/search", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.BookSearchHandler(database)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.BookSearchHandler(database)).ServeHTTP(w, r)
 	})
 	r.Get("/books/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.RenderBookDetailPage(cfg.Templates["book-detail"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.RenderBookDetailPage(cfg.Templates["book-detail"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 	// Standalone book form pages (admin only)
 	r.Get("/books/add-book", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
+		authSvc.RequireAdminHTML(pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
 	})
 	r.Get("/books/{id}/edit-book", func(w http.ResponseWriter, r *http.Request) {
 		authSvc.RequireAdminHTML(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +178,7 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 				http.NotFound(w, r)
 				return
 			}
-			handlers.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
+			pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
 		})).ServeHTTP(w, r)
 	})
 
@@ -191,10 +193,10 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 	// anonymous visitors are redirected to /login exactly like /books and
 	// /reading-log. Admin-only for management.)
 	r.Get("/wishlist", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.RenderWishlistPage(cfg.Templates["wishlist"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.RenderWishlistPage(cfg.Templates["wishlist"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 	r.Get("/wishlist/add", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
+		authSvc.RequireAdminHTML(pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
 	})
 	r.Get("/wishlist/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
 		authSvc.RequireAdminHTML(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,7 +206,7 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 				http.NotFound(w, r)
 				return
 			}
-			handlers.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
+			pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
 		})).ServeHTTP(w, r)
 	})
 	r.Post("/wishlist/create", func(w http.ResponseWriter, r *http.Request) {
@@ -214,12 +216,12 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateWishlistItemHandler(wishlistRepo))).ServeHTTP(w, r)
 	})
 	r.Get("/settings", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.RenderSettingsPage(cfg.Templates["settings"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAdminHTML(pages.RenderSettingsPage(cfg.Templates["settings"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 
 	// Reading log (Guests can view; admin-only for write operations)
 	r.Get("/reading-log", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(handlers.RenderReadingLogPage(cfg.Templates["reading-log"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
+		authSvc.RequireAuthHTML(pages.RenderReadingLogPage(cfg.Templates["reading-log"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
 	r.Get("/reading-logs/book-selector", func(w http.ResponseWriter, r *http.Request) {
 		authSvc.RequireAdminHTML(handlers.HTMLBookSelectorHandler(database)).ServeHTTP(w, r)

@@ -16,7 +16,7 @@ import (
 
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/db"
-	"github.com/Toph4er/family-library/internal/handlers"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 )
 
 // settingsPageFuncs returns the template functions used by settings.html and
@@ -152,7 +152,7 @@ func TestHTMLSettingsPage_NullDisplayName(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.Handle("/settings", env.auth.RequireAdminHTML(
-		handlers.RenderSettingsPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
+		pages.RenderSettingsPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
 	))
 
 	cookie := loginAndGetCookie(t, env)

@@ -13,6 +13,7 @@ import (
 	"github.com/Toph4er/family-library/internal/api"
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/handlers"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 )
 
 // --- Wishlist page auth pinning -----------------------------------------
@@ -180,7 +181,7 @@ func TestWishlistPage_AuthenticatedUsersGet200(t *testing.T) {
 	}
 
 	h := env.auth.RequireAuthHTML(
-		handlers.RenderWishlistPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
+		pages.RenderWishlistPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
 	)
 
 	for name, cookie := range map[string]string{

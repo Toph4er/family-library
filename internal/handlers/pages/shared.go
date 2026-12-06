@@ -96,26 +96,16 @@ func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName 
 
 // LoadActiveTheme reads the active_theme setting and returns the resolved Theme.
 // Falls back to WoodlandFairytale if the setting is missing, unknown, or db is nil.
+// (Exported for the handlers package's auth/error renderers; page handlers in
+// this package call loadActiveTheme directly.)
 func LoadActiveTheme(db *sql.DB) theme.Theme {
 	return loadActiveTheme(db)
 }
 
-// IsHTMXRequest checks if the request originated from HTMX.
+// IsHTMXRequest returns true when the request carries the HX-Request header.
+// (Exported for the handlers package's auth/error renderers.)
 func IsHTMXRequest(r *http.Request) bool {
 	return isHTMXRequest(r)
-}
-
-// BuildBaseContext creates a BaseContext for the given request.
-// It first checks the request context (set by auth middleware), then falls
-// back to reading the session directly for routes without that middleware.
-func BuildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName string, db *sql.DB) BaseContext {
-	return buildBaseContext(r, store, sessionName, db)
-}
-
-// RenderPage renders a template, returning only the content fragment for HTMX
-// requests (HX-Request header present) or the full page layout otherwise.
-func RenderPage(w http.ResponseWriter, r *http.Request, tmpl *template.Template, pageName string, data interface{}) {
-	renderPage(w, r, tmpl, pageName, data)
 }
 
 // loadUserTimezone reads the user_timezone setting and returns it.

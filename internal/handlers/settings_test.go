@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,7 +96,7 @@ func TestBuildPageContext_nilDB_returnsDefaultTheme(t *testing.T) {
 	secret := []byte("test-session-secret-that-is-32-bytes!!")
 	store := sessions.NewCookieStore(secret)
 
-	result := BuildPageContextForTest(req, store, "library_session")
+	result := pages.BuildPageContextForTest(req, store, "library_session")
 
 	if result.ActiveTheme.ID != "woodland" {
 		t.Errorf("ActiveTheme.ID = %q, want %q", result.ActiveTheme.ID, "woodland")

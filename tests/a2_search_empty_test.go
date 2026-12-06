@@ -3,7 +3,7 @@ package tests
 
 import (
 	"encoding/json"
-	"github.com/Toph4er/family-library/internal/handlers"
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,7 +20,7 @@ import (
 func TestBookSearchHandler_EmptyQuerySingleJSONBody(t *testing.T) {
 	env := setupTestEnv(t)
 
-	h := handlers.BookSearchHandler(env.db)
+	h := pages.BookSearchHandler(env.db)
 
 	for _, q := range []string{"", url.QueryEscape("   "), "%20"} {
 		req := httptest.NewRequest("GET", "/books/search?q="+q, nil)
