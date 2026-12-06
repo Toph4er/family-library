@@ -102,7 +102,12 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password 
 		return nil, ErrInvalidCredentials
 	}
 
-	// Create session
+	// Rotate the session (B2): start from a blank generation so a
+	// pre-authentication cookie — attacker-set or a stale logged-out one —
+	// cannot carry identity fields into the new session (session fixation),
+	// and so the CSRF token below is freshly minted instead of reusing a
+	// token baked into pages the pre-auth generation issued (B6).
+	a.rotateSession(r)
 	session, err := a.getSession(r)
 	if err != nil {
 		return nil, err
@@ -112,6 +117,11 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password 
 	session.Values[RoleKey] = user.Role
 	session.Values[UsernameKey] = user.Username
 	session.Values[IsGuestKey] = false
+	token, err := middleware.GenerateCSRFToken()
+	if err != nil {
+		return nil, err
+	}
+	session.Values[middleware.CSRFTokenKey] = token
 	session.Options.MaxAge = 30 * 24 * 60 * 60 // 30 days for admin (L8)
 
 	// Don't save here — the CSRF middleware will save the shared session
@@ -140,7 +150,9 @@ func (a *Auth) GuestLogin(w http.ResponseWriter, r *http.Request, password strin
 		return ErrInvalidCredentials
 	}
 
-	// Create guest session
+	// Rotate the session on guest login too (B2/B6): same fixation
+	// guarantees as admin login — blank generation, fresh CSRF token.
+	a.rotateSession(r)
 	session, err := a.getSession(r)
 	if err != nil {
 		return err
@@ -148,6 +160,11 @@ func (a *Auth) GuestLogin(w http.ResponseWriter, r *http.Request, password strin
 
 	session.Values[IsGuestKey] = true
 	session.Values[RoleKey] = "guest"
+	token, err := middleware.GenerateCSRFToken()
+	if err != nil {
+		return err
+	}
+	session.Values[middleware.CSRFTokenKey] = token
 	session.Options.MaxAge = 4 * 60 * 60 // 4 hours for guest
 
 	// Only save if not in the CSRF middleware chain.
@@ -157,13 +174,31 @@ func (a *Auth) GuestLogin(w http.ResponseWriter, r *http.Request, password strin
 	return nil
 }
 
-// Logout destroys the session
+// rotateSession drops any session inherited from the current request (e.g.
+// via the CSRF middleware's shared session) so the new generation starts
+// blank. The rotated session is only written to the response when a caller
+// saves it, so inherited values can never be re-emitted.
+func (a *Auth) rotateSession(r *http.Request) {
+	if s := middleware.GetSessionFromContext(r); s != nil {
+		s.ID = ""
+		s.IsNew = true
+	}
+}
+
+// Logout destroys the session. All auth-related values are cleared BEFORE
+// saving with MaxAge=-1 (B1): MaxAge only tells the browser to expire the
+// cookie, it does not strip the signed values — without clearing, the
+// expiration cookie still carries user_id/role/username/csrf_token and any
+// component that reads it offline could resurrect the identity.
 func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) error {
 	session, err := a.store.Get(r, SessionID)
 	if err != nil {
 		return err
 	}
 
+	for _, k := range []string{UserIDKey, RoleKey, UsernameKey, IsGuestKey, middleware.CSRFTokenKey} {
+		delete(session.Values, k)
+	}
 	session.Options.MaxAge = -1
 	return session.Save(r, w)
 }
