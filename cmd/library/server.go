@@ -197,9 +197,6 @@ func loadTemplates(dir string) (map[string]*template.Template, error) {
 			}
 			return s
 		},
-		"year": func() int {
-			return time.Now().Year()
-		},
 		// --- Sequence helpers ---
 		"seq": func(start, end int) []int {
 			var s []int
@@ -245,20 +242,6 @@ func loadTemplates(dir string) (map[string]*template.Template, error) {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
 			return parts
-		},
-		// parseJSONArray converts a JSON array string (e.g. ["A","B"]) to a
-		// comma-separated display string. If the input is not a JSON array,
-		// it returns it unchanged. Used in form inputs for fields stored as
-		// JSON arrays.
-		"parseJSONArray": func(s string) string {
-			if s == "" {
-				return ""
-			}
-			var result []string
-			if err := json.Unmarshal([]byte(s), &result); err == nil {
-				return strings.Join(result, ", ")
-			}
-			return s
 		},
 		// --- Comparison helpers ---
 		"eq": func(a, b interface{}) bool {
