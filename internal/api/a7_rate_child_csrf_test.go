@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 )
+
 // TestRouter_RateChildRequiresCSRF pins A7: POST /api/v1/books/rate-child
 // must sit inside the CSRF sub-mux like its sibling mutating routes. An
 // anonymous tokenless POST must fail with the CSRF error - before the fix it
