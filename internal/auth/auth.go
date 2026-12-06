@@ -19,6 +19,9 @@ const (
 	RoleKey     = "role"
 	UsernameKey = "username"
 	IsGuestKey  = "is_guest"
+	// TokenVersionKey holds users.token_version embedded at login; the auth
+	// middleware compares it against the live row so revocation is immediate (B3).
+	TokenVersionKey = "token_version"
 )
 
 // Auth handles authentication operations
@@ -64,6 +67,12 @@ func (a *Auth) Store() *sessions.CookieStore {
 // middleware) or loads it from the cookie store.  Using the context session
 // avoids a second cookie read and prevents save-ordering conflicts when both
 // the CSRF middleware and an auth handler touch the session.
+// GetSession retrieves the request's session: the one shared via context by
+// the CSRF middleware when present, else loaded fresh from the cookie store.
+func (a *Auth) GetSession(r *http.Request) (*sessions.Session, error) {
+	return a.getSession(r)
+}
+
 func (a *Auth) getSession(r *http.Request) (*sessions.Session, error) {
 	if s := middleware.GetSessionFromContext(r); s != nil {
 		return s, nil
@@ -87,9 +96,9 @@ func CheckPassword(password, hash string) bool {
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password string) (*User, error) {
 	var user User
 	err := a.db.QueryRow(
-		"SELECT id, username, password_hash, role, display_name, created_at, updated_at FROM users WHERE username = ?",
+		"SELECT id, username, password_hash, role, display_name, created_at, updated_at, token_version FROM users WHERE username = ?",
 		username,
-	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role, &user.DisplayName, &user.CreatedAt, &user.UpdatedAt)
+	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role, &user.DisplayName, &user.CreatedAt, &user.UpdatedAt, &user.TokenVersion)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidCredentials
@@ -117,6 +126,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password 
 	session.Values[RoleKey] = user.Role
 	session.Values[UsernameKey] = user.Username
 	session.Values[IsGuestKey] = false
+	session.Values[TokenVersionKey] = user.TokenVersion
 	token, err := middleware.GenerateCSRFToken()
 	if err != nil {
 		return nil, err
@@ -238,6 +248,9 @@ type SessionUser struct {
 	Username string `json:"username"`
 	Role     string `json:"role"`
 	IsGuest  bool   `json:"is_guest"`
+	// TokenVersion is the users.token_version the session was issued under.
+	// The auth middleware compares it against the live row on every request (B3).
+	TokenVersion int64 `json:"-"`
 }
 
 // User represents a user from the database
@@ -249,6 +262,7 @@ type User struct {
 	DisplayName  *string `json:"display_name"`
 	CreatedAt    string  `json:"created_at"`
 	UpdatedAt    string  `json:"updated_at"`
+	TokenVersion int64   `json:"-"`
 }
 
 // Errors

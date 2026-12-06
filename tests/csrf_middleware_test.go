@@ -209,6 +209,9 @@ func TestRouter_HTMLMutationRoutes_RequireCSRF(t *testing.T) {
 	sess.Values[auth.RoleKey] = "admin"
 	sess.Values[auth.UsernameKey] = testUsername
 	sess.Values[auth.IsGuestKey] = false
+	// B3: the auth middleware now validates token_version against the users
+	// row; the seeded admin has the migration default of 1.
+	sess.Values[auth.TokenVersionKey] = int64(1)
 	rec0 := httptest.NewRecorder()
 	if err := sess.Save(req0, rec0); err != nil {
 		t.Fatalf("session.Save: %v", err)
