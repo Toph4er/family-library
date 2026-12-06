@@ -33,6 +33,27 @@ func isUniqueConstraintError(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "unique")
 }
 
+// sessionUserID extracts the authenticated user's id from the request context
+// set by the auth middleware. Returns 0 when the context user is absent (e.g.
+// a guest session, which cannot reach admin routes anyway).
+func sessionUserID(r *http.Request) int64 {
+	if u := auth.GetUserFromContext(r); u != nil {
+		return u.ID
+	}
+	return 0
+}
+
+// invalidateSessions rotates every admin's session epoch. Admin sessions are
+// bearer-style cookies: deleting or demoting an admin revokes only that
+// admin's own sessions via the token_version check, but any other fleet
+// admin's still-valid cookie would otherwise keep admin rights over them.
+// Bumping everyone's token_version on fleet-mutating operations is the cheap,
+// correct revocation at this scale; every other admin re-logs in once.
+func invalidateAllAdminSessions(db *sql.DB) error {
+	_, err := db.Exec("UPDATE users SET token_version = token_version + 1")
+	return err
+}
+
 // HTMLUserFormHandler returns a modal HTML fragment for creating or editing a user.
 // For new users: GET /settings/users/new-form
 // For editing: GET /settings/users/{id}/edit
@@ -192,6 +213,13 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		// The new admin needs their own login; rotating everyone else's epoch
+		// invalidates their sessions, so they simply re-login once.
+		if err := invalidateAllAdminSessions(db); err != nil {
+			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to finalize user creation")
+			return
+		}
+
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Trigger", `{"userCreated": true}`)
 		w.Header().Set("HX-Redirect", "/settings")
@@ -223,6 +251,15 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 		role := r.FormValue("role")
 		password := r.FormValue("password")
 
+		// B4: role must be on the schema allowlist (users.role CHECK constraint;
+		// today only 'admin'). Blank means "keep current".
+		if role != "" && role != "admin" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(htmlErrorFragment("Invalid role")))
+			return
+		}
+
 		var fields []updateField
 		if displayName != "" {
 			fields = append(fields, updateField{column: "display_name", value: displayName})
@@ -240,6 +277,14 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			fields = append(fields, updateField{column: "password_hash", value: hash})
+			// A password change rotates the session epoch of that user, so every
+			// session issued under the old password (including the caller's own)
+			// is revoked (B3). Other admins re-login once via the fleet bump.
+			fields = append(fields, rawField("token_version", "token_version + 1"))
+			if err := invalidateAllAdminSessions(db); err != nil {
+				HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
 		}
 
 		if len(fields) == 0 {
@@ -294,6 +339,28 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		// B4 guards: no self-delete (the caller would lose their own session
+		// mid-request) and no deletion of the last remaining admin (the fleet
+		// could otherwise lock itself out completely).
+		if sessionUserID(r) == id {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(htmlErrorFragment("You cannot delete your own account")))
+			return
+		}
+		var remainingAdmins int
+		err = db.QueryRow("SELECT COUNT(*) FROM users WHERE role = 'admin' AND id != ?", id).Scan(&remainingAdmins)
+		if err != nil {
+			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to check remaining admins")
+			return
+		}
+		if remainingAdmins == 0 {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(htmlErrorFragment("Cannot delete the last admin")))
+			return
+		}
+
 		result, err := db.Exec("DELETE FROM users WHERE id = ?", id)
 		if err != nil {
 			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to delete user")
@@ -309,6 +376,14 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(htmlErrorFragment("User not found")))
+			return
+		}
+
+		// Revocation: the deleted user's own sessions die via the B3 existence
+		// check; rotate the remaining admins' epochs so no surviving cookie
+		// retains admin rights over the fleet mutation.
+		if err := invalidateAllAdminSessions(db); err != nil {
+			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to finalize user deletion")
 			return
 		}
 
