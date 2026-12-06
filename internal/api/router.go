@@ -100,158 +100,114 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 	healthHandler := handlers.NewHealthHandler(database)
 	r.Get("/health", healthHandler.Check)
 
+	// -- Per-request handler construction hoisted to setup (E7) --
+	//
+	// Previously every route was a closure that re-ran its handler factory,
+	// RequireAuthHTML/RequireAdminHTML, and the csrf factory on EVERY
+	// request. All factories are pure (state lives in the repositories and
+	// stores captured at construction), and the auth/CSRF middlewares read
+	// per-request state only from r/w, so wrapping once at setup is
+	// behavior-identical — and it is what makes the E2 dashboard cache
+	// actually live: NewDashboardService now exists once, not per request.
+	guardAuth := func(h http.Handler) http.HandlerFunc {
+		return authSvc.RequireAuthHTML(h).ServeHTTP
+	}
+	guardAdmin := func(h http.Handler) http.HandlerFunc {
+		return authSvc.RequireAdminHTML(h).ServeHTTP
+	}
+	guardAdminCSRF := func(h http.Handler) http.HandlerFunc {
+		return authSvc.RequireAdminHTML(csrf(h)).ServeHTTP
+	}
+
 	// -- Page routes (template-rendered) --
 	r.Get("/login", handlers.RenderLoginPage(cfg.Templates["login"], database, authSvc.Store(), auth.SessionID))
 	r.Get("/guest-login", handlers.RenderGuestLoginPage(cfg.Templates["guest-login"], database, authSvc.Store(), auth.SessionID))
 	// Logout is a state-changing operation → POST + CSRF (A6). GET /logout
 	// now 405s via chi's method routing.
 	r.Post("/logout", csrf(handlers.RenderLogoutSuccess(cfg.Templates["logout"], database, authSvc)).ServeHTTP)
-	r.Get("/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.RenderDashboardPage(cfg.Templates["dashboard"], services.NewDashboardService(database), authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
+	r.Get("/dashboard", guardAuth(pages.RenderDashboardPage(cfg.Templates["dashboard"], services.NewDashboardService(database), authSvc.Store(), auth.SessionID)))
 
 	// -- HTMX UI routes (form-encoded, return HTML fragments or HX-Redirect) --
 	r.Post("/auth/login", handlers.HTMLLoginHandler(authSvc))
 	r.Post("/auth/guest-login", handlers.HTMLGuestLoginHandler(authSvc))
-	r.Put("/settings/update/{key}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateSettingHandler(settingsRepo))).ServeHTTP(w, r)
-	})
-	r.Post("/settings/guest-visibility/update", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateGuestVisibilityHandler(settingsRepo))).ServeHTTP(w, r)
-	})
+	r.Put("/settings/update/{key}", guardAdminCSRF(handlers.HTMLUpdateSettingHandler(settingsRepo)))
+	r.Post("/settings/guest-visibility/update", guardAdminCSRF(handlers.HTMLUpdateGuestVisibilityHandler(settingsRepo)))
 
 	// User management (HTMX, under /settings)
-	r.Get("/settings/users/new-form", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLUserFormHandler(userRepo)).ServeHTTP(w, r)
-	})
-	r.Get("/settings/users/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLUserFormHandler(userRepo)).ServeHTTP(w, r)
-	})
-	r.Post("/settings/users", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateUserHandler(userRepo))).ServeHTTP(w, r)
-	})
-	r.Put("/settings/users/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateUserHandler(userRepo))).ServeHTTP(w, r)
-	})
-	r.Delete("/settings/users/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLDeleteUserHandler(userRepo))).ServeHTTP(w, r)
-	})
+	userForm := guardAdmin(handlers.HTMLUserFormHandler(userRepo))
+	r.Get("/settings/users/new-form", userForm)
+	r.Get("/settings/users/{id}/edit", userForm)
+	r.Post("/settings/users", guardAdminCSRF(handlers.HTMLCreateUserHandler(userRepo)))
+	r.Put("/settings/users/{id}", guardAdminCSRF(handlers.HTMLUpdateUserHandler(userRepo)))
+	r.Delete("/settings/users/{id}", guardAdminCSRF(handlers.HTMLDeleteUserHandler(userRepo)))
 
 	// Family member management (HTMX, under /settings)
-	r.Get("/settings/family-members/new-form", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLFamilyMemberFormHandler(familyRepo)).ServeHTTP(w, r)
-	})
-	r.Get("/settings/family-members/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLFamilyMemberFormHandler(familyRepo)).ServeHTTP(w, r)
-	})
-	r.Post("/settings/family-members", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateFamilyMemberHandler(familyRepo))).ServeHTTP(w, r)
-	})
-	r.Put("/settings/family-members/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateFamilyMemberHandler(familyRepo))).ServeHTTP(w, r)
-	})
-	r.Delete("/settings/family-members/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLDeleteFamilyMemberHandler(familyRepo))).ServeHTTP(w, r)
-	})
+	familyForm := guardAdmin(handlers.HTMLFamilyMemberFormHandler(familyRepo))
+	r.Get("/settings/family-members/new-form", familyForm)
+	r.Get("/settings/family-members/{id}/edit", familyForm)
+	r.Post("/settings/family-members", guardAdminCSRF(handlers.HTMLCreateFamilyMemberHandler(familyRepo)))
+	r.Put("/settings/family-members/{id}", guardAdminCSRF(handlers.HTMLUpdateFamilyMemberHandler(familyRepo)))
+	r.Delete("/settings/family-members/{id}", guardAdminCSRF(handlers.HTMLDeleteFamilyMemberHandler(familyRepo)))
 
 	// / — public landing page; authenticated users are redirected to /books
 	r.Get("/", pages.RenderLandingPage(cfg.Templates["landing"], database, authSvc.Store(), auth.SessionID))
 
 	// Protected page routes use HTML-aware middleware (redirects instead of JSON)
-	r.Get("/books", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.RenderBooksPage(cfg.Templates["books"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
-	r.Get("/books/search", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.BookSearchHandler(database)).ServeHTTP(w, r)
-	})
-	r.Get("/books/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.RenderBookDetailPage(cfg.Templates["book-detail"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
+	r.Get("/books", guardAuth(pages.RenderBooksPage(cfg.Templates["books"], database, authSvc.Store(), auth.SessionID)))
+	r.Get("/books/search", guardAuth(pages.BookSearchHandler(database)))
+	r.Get("/books/{id}", guardAuth(pages.RenderBookDetailPage(cfg.Templates["book-detail"], database, authSvc.Store(), auth.SessionID)))
 	// Standalone book form pages (admin only)
-	r.Get("/books/add-book", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
-	})
-	r.Get("/books/{id}/edit-book", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			idStr := chi.URLParam(r, "id")
-			id, err := strconv.ParseInt(idStr, 10, 64)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
-		})).ServeHTTP(w, r)
-	})
+	r.Get("/books/add-book", guardAdmin(pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, false, 0)))
+	r.Get("/books/{id}/edit-book", guardAdmin(editFormHandler(func(id int64) http.Handler {
+		return pages.RenderBookFormPage(cfg.Templates["book-form"], database, authSvc.Store(), auth.SessionID, true, id)
+	})))
 
 	// Book form POST handlers (admin only)
-	r.Post("/books/create", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateBookHandler(bookRepo))).ServeHTTP(w, r)
-	})
-	r.Post("/books/{id}/update", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateBookHandler(bookRepo))).ServeHTTP(w, r)
-	})
+	r.Post("/books/create", guardAdminCSRF(handlers.HTMLCreateBookHandler(bookRepo)))
+	r.Post("/books/{id}/update", guardAdminCSRF(handlers.HTMLUpdateBookHandler(bookRepo)))
 	// Wishlist (session-auth required for viewing — Guests or Admin;
 	// anonymous visitors are redirected to /login exactly like /books and
 	// /reading-log. Admin-only for management.)
-	r.Get("/wishlist", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.RenderWishlistPage(cfg.Templates["wishlist"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
-	r.Get("/wishlist/add", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, false, 0)).ServeHTTP(w, r)
-	})
-	r.Get("/wishlist/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			idStr := chi.URLParam(r, "id")
-			id, err := strconv.ParseInt(idStr, 10, 64)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, true, id).ServeHTTP(w, r)
-		})).ServeHTTP(w, r)
-	})
-	r.Post("/wishlist/create", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateWishlistItemHandler(wishlistRepo))).ServeHTTP(w, r)
-	})
-	r.Post("/wishlist/{id}/update", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateWishlistItemHandler(wishlistRepo))).ServeHTTP(w, r)
-	})
-	r.Get("/settings", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(pages.RenderSettingsPage(cfg.Templates["settings"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
+	r.Get("/wishlist", guardAuth(pages.RenderWishlistPage(cfg.Templates["wishlist"], database, authSvc.Store(), auth.SessionID)))
+	r.Get("/wishlist/add", guardAdmin(pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, false, 0)))
+	r.Get("/wishlist/{id}/edit", guardAdmin(editFormHandler(func(id int64) http.Handler {
+		return pages.RenderWishlistFormPage(cfg.Templates["wishlist-form"], database, authSvc.Store(), auth.SessionID, true, id)
+	})))
+	r.Post("/wishlist/create", guardAdminCSRF(handlers.HTMLCreateWishlistItemHandler(wishlistRepo)))
+	r.Post("/wishlist/{id}/update", guardAdminCSRF(handlers.HTMLUpdateWishlistItemHandler(wishlistRepo)))
+	r.Get("/settings", guardAdmin(pages.RenderSettingsPage(cfg.Templates["settings"], database, authSvc.Store(), auth.SessionID)))
 
 	// Reading log (Guests can view; admin-only for write operations)
-	r.Get("/reading-log", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAuthHTML(pages.RenderReadingLogPage(cfg.Templates["reading-log"], database, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
-	})
-	r.Get("/reading-logs/book-selector", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLBookSelectorHandler(database)).ServeHTTP(w, r)
-	})
-	r.Get("/reading-logs/{book_id}/new-form", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLReadingLogFormHandler(database)).ServeHTTP(w, r)
-	})
-	r.Post("/reading-logs", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLCreateReadingLogHandler(database, readingLogRepo))).ServeHTTP(w, r)
-	})
-	r.Delete("/reading-logs/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLDeleteReadingLogHandler(readingLogRepo))).ServeHTTP(w, r)
-	})
-	r.Get("/reading-logs/{id}/edit-form", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(handlers.HTMLReadingLogEditFormHandler(database)).ServeHTTP(w, r)
-	})
-	r.Put("/reading-logs/{id}", func(w http.ResponseWriter, r *http.Request) {
-		authSvc.RequireAdminHTML(csrf(handlers.HTMLUpdateReadingLogHandler(readingLogRepo))).ServeHTTP(w, r)
-	})
+	r.Get("/reading-log", guardAuth(pages.RenderReadingLogPage(cfg.Templates["reading-log"], database, authSvc.Store(), auth.SessionID)))
+	r.Get("/reading-logs/book-selector", guardAdmin(handlers.HTMLBookSelectorHandler(database)))
+	r.Get("/reading-logs/{book_id}/new-form", guardAdmin(handlers.HTMLReadingLogFormHandler(database)))
+	r.Post("/reading-logs", guardAdminCSRF(handlers.HTMLCreateReadingLogHandler(database, readingLogRepo)))
+	r.Delete("/reading-logs/{id}", guardAdminCSRF(handlers.HTMLDeleteReadingLogHandler(readingLogRepo)))
+	r.Get("/reading-logs/{id}/edit-form", guardAdmin(handlers.HTMLReadingLogEditFormHandler(database)))
+	r.Put("/reading-logs/{id}", guardAdminCSRF(handlers.HTMLUpdateReadingLogHandler(readingLogRepo)))
 
 	// -- API routes --
+	// Same hoist as the page routes (E7), but with the JSON-shaped guards the
+	// API surface has always used (RequireAdmin, not RequireAdminHTML) so
+	// auth failures keep answering 401/403 JSON.
+	apiGuard := func(h http.Handler) http.HandlerFunc {
+		return authSvc.RequireAdmin(h).ServeHTTP
+	}
+	apiGuardCSRF := func(h http.Handler) http.HandlerFunc {
+		return authSvc.RequireAdmin(csrf(h)).ServeHTTP
+	}
+	lookupISBN := apiGuard(handlers.LookupISBNHandler(database))
+	rateChild := apiGuardCSRF(handlers.RateChildHandler(database))
+	deleteBook := apiGuard(handlers.DeleteBookHandler(bookRepo))
+	deleteWishlist := apiGuard(handlers.DeleteWishlistItemHandler(wishlistRepo))
+	fulfillWishlist := apiGuard(handlers.FulfillWishlistItemHandler(wishlistRepo, cfg.Templates["wishlist"]))
+
 	r.Route("/api/v1", func(r chi.Router) {
 		// Theme CSS (public, returns CSS override block for instant theme switching)
 		r.Get("/theme/{id}/css", handlers.ThemeCSSHandler())
 
 		// ISBN lookup (admin, returns JSON metadata for client-side form population)
-		r.Get("/books/lookup-isbn", func(w http.ResponseWriter, r *http.Request) {
-			authSvc.RequireAdmin(handlers.LookupISBNHandler(database)).ServeHTTP(w, r)
-		})
+		r.Get("/books/lookup-isbn", lookupISBN)
 
 		// CSRF-protected routes (middleware applied before any routes on this sub-mux)
 		r.Route("/", func(r chi.Router) {
@@ -259,34 +215,40 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 
 			// Rate child (admin, updates child_rating for a book). A7: moved
 			// inside the CSRF sub-mux — it mutates state, same as its siblings.
-			r.Post("/books/rate-child", func(w http.ResponseWriter, r *http.Request) {
-				authSvc.RequireAdmin(handlers.RateChildHandler(database)).ServeHTTP(w, r)
-			})
+			r.Post("/books/rate-child", rateChild)
 
 			// Book delete (HTMX hx-delete, returns JSON with success message)
-			r.Delete("/books/{id}", func(w http.ResponseWriter, r *http.Request) {
-				authSvc.RequireAdmin(handlers.DeleteBookHandler(bookRepo)).ServeHTTP(w, r)
-			})
+			r.Delete("/books/{id}", deleteBook)
 
 			// Wishlist ISBN lookup (auth, returns JSON metadata for client-side form population)
-			r.Get("/wishlist/lookup-isbn", func(w http.ResponseWriter, r *http.Request) {
-				authSvc.RequireAdmin(handlers.LookupISBNHandler(database)).ServeHTTP(w, r)
-			})
+			r.Get("/wishlist/lookup-isbn", lookupISBN)
 
 			// Wishlist (all require auth)
 			r.Route("/wishlist", func(r chi.Router) {
 				r.Use(authSvc.RequireAuth)
-				r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
-					authSvc.RequireAdmin(handlers.DeleteWishlistItemHandler(wishlistRepo)).ServeHTTP(w, r)
-				})
-				r.Post("/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
-					authSvc.RequireAdmin(handlers.FulfillWishlistItemHandler(wishlistRepo, cfg.Templates["wishlist"])).ServeHTTP(w, r)
-				})
+				r.Delete("/{id}", deleteWishlist)
+				r.Post("/{id}/fulfill", fulfillWishlist)
 			})
 		})
 	})
 
 	return r
+}
+
+// editFormHandler wraps the parse-id-then-render-edit-form route body
+// (E7): the URL-param parse stays per-request (the id changes), but the
+// render factory is invoked per request from a hoisted wrapper instead of
+// re-wrapping auth middleware per request at the call site.
+func editFormHandler(render func(id int64) http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		idStr := chi.URLParam(r, "id")
+		id, err := strconv.ParseInt(idStr, 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		render(id).ServeHTTP(w, r)
+	}
 }
 
 // staticAssetExts is the set of file extensions the /static route will serve.

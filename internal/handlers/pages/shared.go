@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/sessions"
@@ -166,19 +167,21 @@ func derefInt(i *int) int {
 
 // buildThemeColorsJSON builds a JSON map of theme ID → {bg, text}
 // from the available themes, for server-side rendering into the
-// switchTheme() JS in settings.html.
+// switchTheme() JS in settings.html. E7: strings.Builder instead of
+// repeated string concatenation.
 func buildThemeColorsJSON(themes []theme.Theme) template.HTML {
-	result := "{"
+	var b strings.Builder
+	b.WriteByte('{')
 	for i, t := range themes {
 		if i > 0 {
-			result += ","
+			b.WriteByte(',')
 		}
 		// #nosec G203 -- values come from application-controlled theme definitions, not user input
-		result += fmt.Sprintf(`"%s":{"bg":"%s","text":"%s"}`, t.ID, t.Background, t.Text)
+		fmt.Fprintf(&b, `"%s":{"bg":"%s","text":"%s"}`, t.ID, t.Background, t.Text)
 	}
-	result += "}"
+	b.WriteByte('}')
 	// #nosec G203 -- values come from application-controlled theme definitions
-	return template.HTML(result)
+	return template.HTML(b.String())
 }
 
 // svgIcon returns a 24x24 inline SVG as template.HTML.

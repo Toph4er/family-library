@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"github.com/Toph4er/family-library/internal/models"
 )
@@ -191,12 +192,5 @@ func (r *sqliteReadingLogRepository) Delete(ctx context.Context, id int64) error
 
 // joinClauses joins SET clauses with ", ".
 func joinClauses(clauses []string) string {
-	out := ""
-	for i, c := range clauses {
-		if i > 0 {
-			out += ", "
-		}
-		out += c
-	}
-	return out
+	return strings.Join(clauses, ", ")
 }
