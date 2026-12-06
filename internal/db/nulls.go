@@ -18,15 +18,6 @@ func NullStrPtr(ns sql.NullString) *string {
 	return &s
 }
 
-// NullIntPtr64 converts a sql.NullInt64 to *int64. Returns nil if not valid.
-func NullIntPtr64(ni sql.NullInt64) *int64 {
-	if !ni.Valid {
-		return nil
-	}
-	i := ni.Int64
-	return &i
-}
-
 // NullIntPtr converts a sql.NullInt64 to *int. Returns nil if not valid.
 func NullIntPtr(ni sql.NullInt64) *int {
 	if !ni.Valid {
@@ -43,15 +34,6 @@ func NullTimePtr(nt sql.NullTime) *string {
 	}
 	s := nt.Time.Format(time.RFC3339)
 	return &s
-}
-
-// NullBoolPtr converts a sql.NullBool to *bool. Returns nil if not valid.
-func NullBoolPtr(nb sql.NullBool) *bool {
-	if !nb.Valid {
-		return nil
-	}
-	b := nb.Bool
-	return &b
 }
 
 // StrToNullString converts a *string to sql.NullString.
@@ -189,19 +171,6 @@ func ScanBook(s BookScanner) (*models.Book, error) {
 	}
 
 	return &b, nil
-}
-
-// ScanFamilyMember scans a database row into a models.FamilyMember.
-func ScanFamilyMember(s BookScanner) (*models.FamilyMember, error) {
-	var fm models.FamilyMember
-	var createdAt, updatedAt string
-	err := s.Scan(&fm.ID, &fm.Name, &fm.Relation, &createdAt, &updatedAt)
-	if err != nil {
-		return nil, err
-	}
-	fm.CreatedAt = createdAt
-	fm.UpdatedAt = updatedAt
-	return &fm, nil
 }
 
 // ScanWishlistItem scans a database row into a models.WishlistItem.

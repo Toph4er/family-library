@@ -12,17 +12,12 @@ package validation
 
 import (
 	"fmt"
-	"strings"
 )
 
 // Error represents a single field-level validation error.
 type Error struct {
 	Field   string // form field name
 	Message string // human-readable message
-}
-
-func (e Error) String() string {
-	return fmt.Sprintf("%s: %s", e.Field, e.Message)
 }
 
 // Errors is a collection of validation errors for one request.
@@ -53,27 +48,6 @@ func (errs *Errors) Required(field, value string) {
 	}
 }
 
-// MaxLength checks that the trimmed value does not exceed max bytes.
-func (errs *Errors) MaxLength(field, value string, max int) {
-	if len(value) > max {
-		errs.Add(field, fmt.Sprintf("%s must be at most %d characters", field, max))
-	}
-}
-
-// MinValue checks that an integer is >= min.
-func (errs *Errors) MinValue(field string, value, min int) {
-	if value < min {
-		errs.Add(field, fmt.Sprintf("%s must be at least %d", field, min))
-	}
-}
-
-// MaxValue checks that an integer is <= max.
-func (errs *Errors) MaxValue(field string, value, max int) {
-	if value > max {
-		errs.Add(field, fmt.Sprintf("%s must be at most %d", field, max))
-	}
-}
-
 // InRange checks that an integer is between min and max (inclusive).
 func (errs *Errors) InRange(field string, value, min, max int) {
 	if value < min || value > max {
@@ -86,13 +60,4 @@ func (errs *Errors) Positive(field string, value int64) {
 	if value <= 0 {
 		errs.Add(field, fmt.Sprintf("%s must be greater than zero", field))
 	}
-}
-
-// AllMessages joins all error messages with newlines for display in HTMX responses.
-func (errs Errors) AllMessages() string {
-	msgs := make([]string, len(errs))
-	for i, e := range errs {
-		msgs[i] = e.Message
-	}
-	return strings.Join(msgs, "\n")
 }
