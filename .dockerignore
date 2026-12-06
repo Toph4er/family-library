@@ -7,3 +7,7 @@ tests/
 .env
 .env.*
 data/
+node_modules/
+# stray build binaries at repo root (see Dockerfile: output name is 'server')
+library
+server
