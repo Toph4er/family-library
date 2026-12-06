@@ -102,6 +102,7 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create book")
+			return
 		}
 
 		id, _ := result.LastInsertId()
@@ -189,6 +190,7 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 				return
 			}
 			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update book")
+			return
 		}
 
 		rowsAffected, _ := result.RowsAffected()
