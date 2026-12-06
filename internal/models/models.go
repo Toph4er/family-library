@@ -314,17 +314,6 @@ type ReadingLog struct {
 	CreatedAt  string  `json:"created_at" db:"created_at"`
 }
 
-// CreateReadingLogRequest represents a reading log creation request
-type CreateReadingLogRequest struct {
-	BookID     int64   `json:"book_id" validate:"required"`
-	StartPage  *int    `json:"start_page"`
-	EndPage    *int    `json:"end_page"`
-	EntireBook bool    `json:"entire_book"`
-	ReadAt     string  `json:"read_at"`
-	ReaderName string  `json:"reader_name" validate:"required"`
-	Notes      *string `json:"notes"`
-}
-
 // UpdateReadingLogRequest represents a reading log update request
 type UpdateReadingLogRequest struct {
 	StartPage  *int    `json:"start_page"`
