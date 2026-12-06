@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"crypto/subtle"
 	"database/sql"
 	"html/template"
 	"net/http"
@@ -17,64 +16,6 @@ import (
 
 // pageData holds template context for login-related pages.
 
-// validateLoginCSRF checks that the CSRF token from the request matches the
-// token stored in the session.  The token is read from the X-CSRF-Token
-// header (set by HTMX via hx-headers) or from the csrf_token form field.
-// On mismatch the caller (HTMLLoginHandler / HTMLGuestLoginHandler) renders
-// a user-visible HTML error fragment.  Failures are kept uniform (missing vs
-// invalid tokens are indistinguishable) to preserve the L9 no-probe-oracle
-// property.
-// Returns true when the token is valid (or when no session cookie is present,
-// meaning the login page was never rendered — in which case there is nothing
-// to protect against).
-func validateLoginCSRF(r *http.Request, store *sessions.CookieStore, sessionName string) bool {
-	// HTMX can send the token as a header or as a form field.
-	headerToken := r.Header.Get("X-CSRF-Token")
-	formToken := r.FormValue("csrf_token")
-	tokenFromRequest := headerToken
-	if tokenFromRequest == "" {
-		tokenFromRequest = formToken
-	}
-
-	// If no token was provided at all, check whether a session cookie exists.
-	// No cookie means the login page was never loaded → no CSRF protection needed.
-	// A cookie without a token means the page was loaded but something went wrong.
-	if tokenFromRequest == "" {
-		session, err := store.Get(r, sessionName)
-		if err != nil || session.IsNew {
-			// No existing session cookie — the login page was never rendered.
-			return true
-		}
-		// Session exists but no token — the page was rendered but the token
-		// wasn't included in the form.  Treat as invalid.
-		return false
-	}
-
-	session, err := store.Get(r, sessionName)
-	if err != nil {
-		return false
-	}
-
-	// Read the stored token: prefer the session shared via context (set by
-	// the CSRF middleware), else the session loaded from the cookie store.
-	stored := session
-	if s := middleware.GetSessionFromContext(r); s != nil {
-		stored = s
-	}
-	sessionToken, _ := stored.Values[middleware.CSRFTokenKey].(string)
-
-	// Constant-time compare; an empty stored token can never match the
-	// non-empty request token checked above, so "no token in session" fails
-	// identically to a wrong token.
-	return constantTimeEqual(sessionToken, tokenFromRequest)
-}
-
-// constantTimeEqual performs a constant-time string comparison to prevent
-// timing side-channel attacks on CSRF token validation.
-func constantTimeEqual(a, b string) bool {
-	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
-}
-
 // pageData holds template context for login-related pages.
 type pageData struct {
 	Year            int
@@ -83,41 +24,6 @@ type pageData struct {
 	IsAdmin         bool
 	IsAuthenticated bool
 	ActiveTheme     theme.Theme
-}
-
-// getCSRFToken retrieves or generates a CSRF token for the given request.
-// It first checks the context (set by CSRF middleware), then falls back to
-// loading the session from the cookie store. If no token exists, it generates
-// a new one and saves the session to set the cookie.
-func getCSRFToken(w http.ResponseWriter, store *sessions.CookieStore, sessionName string, r *http.Request) string {
-	// Check context first (set by CSRF middleware)
-	if s := middleware.GetSessionFromContext(r); s != nil {
-		if token, ok := s.Values[middleware.CSRFTokenKey].(string); ok && token != "" {
-			return token
-		}
-	}
-
-	// Load session from cookie store
-	session, err := store.Get(r, sessionName)
-	if err != nil {
-		return ""
-	}
-
-	// Reuse existing token if present
-	if token, ok := session.Values[middleware.CSRFTokenKey].(string); ok && token != "" {
-		return token
-	}
-
-	// Generate a new token
-	token, err := middleware.GenerateCSRFToken()
-	if err != nil {
-		return ""
-	}
-	session.Values[middleware.CSRFTokenKey] = token
-	if err := session.Save(r, w); err != nil {
-		return ""
-	}
-	return token
 }
 
 // RenderLoginPage renders the admin login page template.
@@ -139,7 +45,7 @@ func RenderLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 			}
 		}
 
-		token := getCSRFToken(w, store, sessionName, r)
+		token := middleware.GetCSRFToken(w, r, store, sessionName)
 		data := pageData{
 			Year:        time.Now().Year(),
 			CSRFToken:   token,
@@ -178,7 +84,7 @@ func RenderGuestLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 			}
 		}
 
-		token := getCSRFToken(w, store, sessionName, r)
+		token := middleware.GetCSRFToken(w, r, store, sessionName)
 		data := pageData{
 			Year:        time.Now().Year(),
 			CSRFToken:   token,
@@ -234,10 +140,10 @@ func HTMLLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 		}
 
 		// Validate CSRF token from session (login pages generate one via
-		// getCSRFToken).  Failure is reported as JSON: HTMX does not swap 4xx
+		// middleware.GetCSRFToken).  Failure is reported as JSON: HTMX does not swap 4xx
 		// HTML bodies, and the app's base.html after-request handler shows a
 		// toast for JSON error responses — that is the user-visible path.
-		if !validateLoginCSRF(r, authSvc.Store(), auth.SessionID) {
+		if !middleware.ValidateLoginCSRF(r, authSvc.Store(), auth.SessionID) {
 			JSONResponse(w, http.StatusForbidden, map[string]string{"error": "Your session expired or is invalid. Reload the page and try again."})
 			return
 		}
@@ -280,8 +186,8 @@ func HTMLGuestLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 		}
 
 		// Validate CSRF token from session (guest-login page generates one via
-		// getCSRFToken).  JSON error → toast, same as admin login above.
-		if !validateLoginCSRF(r, authSvc.Store(), auth.SessionID) {
+		// middleware.GetCSRFToken).  JSON error → toast, same as admin login above.
+		if !middleware.ValidateLoginCSRF(r, authSvc.Store(), auth.SessionID) {
 			JSONResponse(w, http.StatusForbidden, map[string]string{"error": "Your session expired or is invalid. Reload the page and try again."})
 			return
 		}

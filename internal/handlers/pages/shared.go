@@ -60,19 +60,10 @@ func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName 
 		ctx.IsAdmin = !user.IsGuest
 		ctx.IsGuest = user.IsGuest
 		ctx.Username = user.Username
-		if s := middleware.GetSessionFromContext(r); s != nil {
-			if token, ok := s.Values[middleware.CSRFTokenKey].(string); ok && token != "" {
-				ctx.CSRFToken = token
-			}
-		} else {
-			// Session not in context (e.g. GET request through RequireAuthHTML).
-			// Read from store to extract the CSRF token.
-			if session, err := store.Get(r, sessionName); err == nil {
-				if token, ok := session.Values[middleware.CSRFTokenKey].(string); ok && token != "" {
-					ctx.CSRFToken = token
-				}
-			}
-		}
+		// Single token accessor: context-shared session first, then the
+		// store fallback (GET requests through RequireAuthHTML carry no
+		// CSRF middleware). Never provisions — provisioning is GetCSRFToken.
+		ctx.CSRFToken = middleware.ReadCSRFToken(r, store, sessionName)
 		ctx.ActiveTheme = loadActiveTheme(db)
 		return ctx
 	}
