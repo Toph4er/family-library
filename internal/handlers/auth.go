@@ -149,11 +149,11 @@ func RenderLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {
 			if err := tmpl.ExecuteTemplate(w, "content", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		} else {
 			if err := tmpl.ExecuteTemplate(w, "login.html", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		}
 	}
@@ -188,11 +188,11 @@ func RenderGuestLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {
 			if err := tmpl.ExecuteTemplate(w, "content", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		} else {
 			if err := tmpl.ExecuteTemplate(w, "guest-login.html", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		}
 	}
@@ -211,11 +211,11 @@ func RenderLogoutSuccess(tmpl *template.Template, db *sql.DB, authSvc *auth.Auth
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {
 			if err := tmpl.ExecuteTemplate(w, "content", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		} else {
 			if err := tmpl.ExecuteTemplate(w, "logout.html", data); err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 			}
 		}
 	}
@@ -229,7 +229,7 @@ func HTMLLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -263,7 +263,7 @@ func HTMLLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 		// Success — tell HTMX to redirect to /dashboard
 		_ = user
 		w.Header().Set("HX-Redirect", "/dashboard")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -275,7 +275,7 @@ func HTMLGuestLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -304,6 +304,6 @@ func HTMLGuestLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 
 		// Success — tell HTMX to redirect to /dashboard
 		w.Header().Set("HX-Redirect", "/dashboard")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }

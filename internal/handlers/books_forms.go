@@ -15,7 +15,7 @@ import (
 func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, "Invalid request")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid request")
 			return
 		}
 
@@ -26,7 +26,7 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 		errs.Required("Title", title)
 		errs.Required("ISBN", isbn)
 		if errs.HasErrors() {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, errs.First())
+			HTMLResponseMessage(w, r, http.StatusBadRequest, errs.First())
 			return
 		}
 
@@ -98,16 +98,16 @@ func HTMLCreateBookHandler(db *sql.DB) http.HandlerFunc {
 		)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-				HTMXErrorResponse(w, r, http.StatusConflict, "A book with this ISBN already exists")
+				HTMLResponseMessage(w, r, http.StatusConflict, "A book with this ISBN already exists")
 				return
 			}
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create book")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create book")
 			return
 		}
 
 		id, _ := result.LastInsertId()
 		w.Header().Set("HX-Redirect", "/books/"+strconv.FormatInt(id, 10))
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -117,12 +117,12 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, "Invalid book ID")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid book ID")
 			return
 		}
 
 		if err := r.ParseForm(); err != nil {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, "Invalid request")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid request")
 			return
 		}
 
@@ -133,7 +133,7 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 		errs.Required("Title", title)
 		errs.Required("ISBN", isbn)
 		if errs.HasErrors() {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, errs.First())
+			HTMLResponseMessage(w, r, http.StatusBadRequest, errs.First())
 			return
 		}
 
@@ -186,20 +186,20 @@ func HTMLUpdateBookHandler(db *sql.DB) http.HandlerFunc {
 		result, err := db.Exec(query, args...)
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-				HTMXErrorResponse(w, r, http.StatusConflict, "A book with this ISBN already exists")
+				HTMLResponseMessage(w, r, http.StatusConflict, "A book with this ISBN already exists")
 				return
 			}
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update book")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update book")
 			return
 		}
 
 		rowsAffected, _ := result.RowsAffected()
 		if rowsAffected == 0 {
-			HTMXErrorResponse(w, r, http.StatusNotFound, "Book not found")
+			HTMLResponseMessage(w, r, http.StatusNotFound, "Book not found")
 			return
 		}
 
 		w.Header().Set("HX-Redirect", "/books/"+strconv.FormatInt(id, 10))
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }

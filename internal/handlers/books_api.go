@@ -91,23 +91,22 @@ func DeleteBookHandler(repo repository.BookRepository) http.HandlerFunc {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusBadRequest, "Invalid book ID")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "Invalid book ID")
 			return
 		}
 
 		err = repo.Delete(r.Context(), id)
 		if err != nil {
 			if strings.Contains(err.Error(), "no rows affected") {
-				HTMXErrorResponse(w, r, http.StatusNotFound, "Book not found")
+				HTMLResponseMessage(w, r, http.StatusNotFound, "Book not found")
 				return
 			}
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to delete book")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete book")
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Redirect", "/books")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -166,8 +165,7 @@ func RateChildHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		JSONResponse(w, http.StatusOK, map[string]interface{}{
-			"success": true,
+		JSONSuccess(w, map[string]interface{}{
 			"message": "rating updated",
 		})
 	}

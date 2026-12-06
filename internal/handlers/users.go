@@ -68,7 +68,7 @@ func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
 			if err != nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(htmlErrorFragment("Invalid user ID")))
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid user ID")))
 				return
 			}
 			row := db.QueryRow(
@@ -79,7 +79,7 @@ func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
 			if err != nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusNotFound)
-				_, _ = w.Write([]byte(htmlErrorFragment("User not found")))
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
 				return
 			}
 		}
@@ -166,7 +166,7 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -177,19 +177,19 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 		if username == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Username is required")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Username is required")))
 			return
 		}
 		if password == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Password is required")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Password is required")))
 			return
 		}
 
 		hash, err := auth.HashPassword(password)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to hash password")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to hash password")
 			return
 		}
 
@@ -206,24 +206,24 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 			if isUniqueConstraintError(err) {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusConflict)
-				_, _ = w.Write([]byte(htmlErrorFragment("Username already exists")))
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Username already exists")))
 				return
 			}
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create user")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create user")
 			return
 		}
 
 		// The new admin needs their own login; rotating everyone else's epoch
 		// invalidates their sessions, so they simply re-login once.
 		if err := invalidateAllAdminSessions(db); err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to finalize user creation")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to finalize user creation")
 			return
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Trigger", `{"userCreated": true}`)
 		w.Header().Set("HX-Redirect", "/settings")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -236,14 +236,14 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid user ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid user ID")))
 			return
 		}
 
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -256,7 +256,7 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 		if role != "" && role != "admin" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid role")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid role")))
 			return
 		}
 
@@ -273,7 +273,7 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 			// the edit modal). Hashing is identical to the create path.
 			hash, err := auth.HashPassword(password)
 			if err != nil {
-				HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to hash password")
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to hash password")
 				return
 			}
 			fields = append(fields, updateField{column: "password_hash", value: hash})
@@ -282,7 +282,7 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 			// is revoked (B3). Other admins re-login once via the fleet bump.
 			fields = append(fields, rawField("token_version", "token_version + 1"))
 			if err := invalidateAllAdminSessions(db); err != nil {
-				HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update user")
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
 				return
 			}
 		}
@@ -290,7 +290,7 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 		if len(fields) == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("No fields to update")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("No fields to update")))
 			return
 		}
 
@@ -303,26 +303,26 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 		query := "UPDATE users SET " + setClause + " WHERE id = ?"
 		result, err := db.Exec(query, args...)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update user")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
 			return
 		}
 
 		rowsAffected, err := result.RowsAffected()
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to check update result")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check update result")
 			return
 		}
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("User not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
 			return
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Trigger", `{"userUpdated": true}`)
 		w.Header().Set("HX-Redirect", "/settings")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -335,7 +335,7 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid user ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid user ID")))
 			return
 		}
 
@@ -345,37 +345,37 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 		if sessionUserID(r) == id {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("You cannot delete your own account")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("You cannot delete your own account")))
 			return
 		}
 		var remainingAdmins int
 		err = db.QueryRow("SELECT COUNT(*) FROM users WHERE role = 'admin' AND id != ?", id).Scan(&remainingAdmins)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to check remaining admins")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check remaining admins")
 			return
 		}
 		if remainingAdmins == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusConflict)
-			_, _ = w.Write([]byte(htmlErrorFragment("Cannot delete the last admin")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Cannot delete the last admin")))
 			return
 		}
 
 		result, err := db.Exec("DELETE FROM users WHERE id = ?", id)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to delete user")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete user")
 			return
 		}
 
 		rowsAffected, err := result.RowsAffected()
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to check delete result")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check delete result")
 			return
 		}
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("User not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
 			return
 		}
 
@@ -383,12 +383,11 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 		// check; rotate the remaining admins' epochs so no surviving cookie
 		// retains admin rights over the fleet mutation.
 		if err := invalidateAllAdminSessions(db); err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to finalize user deletion")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to finalize user deletion")
 			return
 		}
 
 		// Return empty — HTMX's outerHTML swap on closest tr will remove the row
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseDeleted(w)
 	}
 }

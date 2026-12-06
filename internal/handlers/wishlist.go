@@ -45,8 +45,7 @@ func DeleteWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		JSONResponse(w, http.StatusOK, map[string]interface{}{
-			"success": true,
+		JSONSuccess(w, map[string]interface{}{
 			"message": "wishlist item deleted",
 		})
 	}
@@ -98,7 +97,7 @@ func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -109,7 +108,7 @@ func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		if errs.HasErrors() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
@@ -138,12 +137,12 @@ func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		_, err := db.Exec(query, title, author, isbn, reason, priority,
 			amazonURL, thriftbooksURL, coverImageURL, notes)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to add to wishlist")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to add to wishlist")
 			return
 		}
 
 		w.Header().Set("HX-Redirect", "/wishlist")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -155,14 +154,14 @@ func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("Wishlist item not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Wishlist item not found")))
 			return
 		}
 
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -173,7 +172,7 @@ func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		if errs.HasErrors() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
@@ -203,7 +202,7 @@ func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		result, err := db.Exec(query, title, author, isbn, reason, priority,
 			amazonURL, thriftbooksURL, coverImageURL, notes, id)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update wishlist item")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update wishlist item")
 			return
 		}
 
@@ -211,11 +210,11 @@ func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("Wishlist item not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Wishlist item not found")))
 			return
 		}
 
 		w.Header().Set("HX-Redirect", "/wishlist")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }

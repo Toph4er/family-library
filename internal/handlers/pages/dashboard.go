@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"github.com/Toph4er/family-library/internal/weberr"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -24,7 +25,7 @@ func RenderDashboardPage(tmpl *template.Template, dashSvc *services.DashboardSer
 		data, err := dashSvc.Get(r.Context())
 		if err != nil {
 			slog.Error("dashboard service error", "error", err)
-			renderHTMXError(w, r, 500)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 

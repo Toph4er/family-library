@@ -122,7 +122,8 @@ func TestBookSearchHandler_ErrorIsGeneric(t *testing.T) {
 		t.Fatalf("expected 500, got %d (body=%q)", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Internal server error") {
+	// JSON variant of the shared responder: generic message in the JSON envelope.
+	if !strings.Contains(body, "internal server error") {
 		t.Errorf("expected the generic message in the body, got %q", body)
 	}
 	// Must NOT leak the raw driver error or the table name.

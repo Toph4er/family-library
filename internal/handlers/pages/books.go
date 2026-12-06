@@ -3,6 +3,7 @@ package pages
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/Toph4er/family-library/internal/weberr"
 	"html/template"
 	"log"
 	"net/http"
@@ -15,21 +16,6 @@ import (
 	sqldb "github.com/Toph4er/family-library/internal/db"
 	"github.com/Toph4er/family-library/internal/models"
 )
-
-// SafeFTS5Query converts a raw user search string into a syntactically
-// safe FTS5 MATCH expression. Each whitespace-separated token is wrapped in
-// double quotes (embedded double quotes are doubled to escape) and suffixed
-// with `*`, so the input is treated as literal prefix phrases joined by
-// implicit AND (e.g. `bear` matches `bear`, `bears`). Without the quoting,
-// characters like apostrophes, ':', '-', '*', or parentheses are parsed as
-// FTS5 syntax and produce errors such as: fts5: syntax error near "'".
-func SafeFTS5Query(q string) string {
-	fields := strings.Fields(q)
-	for i, f := range fields {
-		fields[i] = `"` + strings.ReplaceAll(f, `"`, `""`) + `"*`
-	}
-	return strings.Join(fields, " ")
-}
 
 // RenderBooksPage renders the books listing page (auth required).
 // Supports ?q= search parameter for filtering books.
@@ -71,13 +57,13 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 				SafeFTS5Query(q),
 			).Scan(&total)
 			if err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 		} else {
 			err := db.QueryRow("SELECT COUNT(*) FROM books").Scan(&total)
 			if err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 		}
@@ -117,7 +103,7 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 			)
 		}
 		if err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		defer rows.Close()
@@ -128,7 +114,7 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 			var author, isbn, coverImage sql.NullString
 			var createdAt string
 			if err := rows.Scan(&book.ID, &book.Title, &author, &isbn, &coverImage, &createdAt); err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 			if author.Valid {
@@ -144,7 +130,7 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 			books = append(books, book)
 		}
 		if err = rows.Err(); err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 
@@ -302,7 +288,7 @@ func RenderBookFormPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := tmpl.ExecuteTemplate(w, "book-form.html", data); err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 		}
 	}
 }
@@ -337,16 +323,13 @@ func loadGuestVisibility(db *sql.DB) map[string]bool {
 func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			weberr.JSONError(w, r, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
 
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
 		if q == "" {
-			w.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(w).Encode([]models.Book{}); err != nil {
-				log.Printf("error encoding empty book list: %v", err)
-			}
+			weberr.JSONResponse(w, http.StatusOK, []models.Book{})
 			return
 		}
 
@@ -356,7 +339,7 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 		)
 		if err != nil {
 			log.Printf("book search query failed: %v", err)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			weberr.JSONError(w, r, http.StatusInternalServerError, "internal server error")
 			return
 		}
 		defer rows.Close()
@@ -377,18 +360,15 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 			books = []models.Book{}
 		}
 
-		// This endpoint is public, so whatever it returns is guest-visible:
-		// apply the admin's guest visibility (nil out authors when the admin
-		// has marked authors non-visible).
-		if vis := loadGuestVisibility(db); vis != nil && !vis["authors"] {
+		// The admin's default_guest_visibility setting is the single source of
+		// guest visibility (same ApplyVisibility filtering as the books list
+		// and detail pages). Absent/malformed setting = show-all convention.
+		if vis := loadGuestVisibility(db); vis != nil {
 			for i := range books {
-				books[i].Authors = nil
+				books[i].ApplyVisibility(vis)
 			}
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(books); err != nil {
-			log.Printf("error encoding books: %v", err)
-		}
+		weberr.JSONResponse(w, http.StatusOK, books)
 	}
 }

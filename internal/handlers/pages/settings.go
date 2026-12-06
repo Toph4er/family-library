@@ -3,6 +3,7 @@ package pages
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/Toph4er/family-library/internal/weberr"
 	"html/template"
 	"net/http"
 
@@ -31,7 +32,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		// Load settings
 		rows, err := db.Query("SELECT key, value FROM settings ORDER BY key ASC")
 		if err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		defer rows.Close()
@@ -40,7 +41,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		for rows.Next() {
 			var key, value string
 			if err := rows.Scan(&key, &value); err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 			if _, sensitive := SensitiveKeys[key]; sensitive {
@@ -49,7 +50,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 			settings[key] = value
 		}
 		if err = rows.Err(); err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		ctx.Settings = settings
@@ -57,7 +58,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		// Load users
 		userRows, err := db.Query("SELECT id, username, role, display_name, created_at FROM users ORDER BY id")
 		if err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		defer userRows.Close()
@@ -68,7 +69,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 			var username, role, createdAt string
 			var displayName *string
 			if err := userRows.Scan(&id, &username, &role, &displayName, &createdAt); err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 			users = append(users, map[string]interface{}{
@@ -80,7 +81,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 			})
 		}
 		if err = userRows.Err(); err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		ctx.Users = users
@@ -88,7 +89,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		// Load family members
 		fmRows, err := db.Query("SELECT id, name, relation, created_at, updated_at FROM family_members ORDER BY name ASC")
 		if err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		defer fmRows.Close()
@@ -98,7 +99,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 			var fm models.FamilyMember
 			var createdAt, updatedAt string
 			if err := fmRows.Scan(&fm.ID, &fm.Name, &fm.Relation, &createdAt, &updatedAt); err != nil {
-				renderHTMXError(w, r, http.StatusInternalServerError)
+				weberr.HTMLServerError(w, r)
 				return
 			}
 			fm.CreatedAt = createdAt
@@ -106,7 +107,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 			familyMembers = append(familyMembers, fm)
 		}
 		if err = fmRows.Err(); err != nil {
-			renderHTMXError(w, r, http.StatusInternalServerError)
+			weberr.HTMLServerError(w, r)
 			return
 		}
 		ctx.FamilyMembers = familyMembers

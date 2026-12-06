@@ -32,7 +32,7 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 			if err != nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 				return
 			}
 			var m models.FamilyMember
@@ -41,7 +41,7 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 					http.NotFound(w, r)
 					return
 				}
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 				return
 			}
 			member = m
@@ -122,7 +122,7 @@ func HTMLCreateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -135,19 +135,18 @@ func HTMLCreateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if errs.HasErrors() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
 		_, err := db.Exec("INSERT INTO family_members (name, relation) VALUES (?, ?)", name, relation)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create family member")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create family member")
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Redirect", "/settings")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -159,14 +158,14 @@ func HTMLUpdateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 			return
 		}
 
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -179,19 +178,18 @@ func HTMLUpdateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if errs.HasErrors() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
 		_, err = db.Exec("UPDATE family_members SET name = ?, relation = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", name, relation, id)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update family member")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update family member")
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Redirect", "/settings")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -203,13 +201,13 @@ func HTMLDeleteFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 			return
 		}
 
 		result, err := db.Exec("DELETE FROM family_members WHERE id = ?", id)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to delete family member")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete family member")
 			return
 		}
 
@@ -217,11 +215,10 @@ func HTMLDeleteFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("Family member not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Family member not found")))
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseDeleted(w)
 	}
 }

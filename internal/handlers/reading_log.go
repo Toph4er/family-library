@@ -40,7 +40,7 @@ func HTMLBookSelectorHandler(db *sql.DB) http.HandlerFunc {
 			rows, err = db.Query("SELECT id, title FROM books ORDER BY title ASC LIMIT 50")
 		}
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer rows.Close()
@@ -106,7 +106,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		if bookIDStr == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Book ID is required")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Book ID is required")))
 			return
 		}
 
@@ -114,7 +114,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid book ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid book ID")))
 			return
 		}
 
@@ -128,7 +128,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 
@@ -138,7 +138,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		// Load family members for reader dropdown
 		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer fmRows.Close()
@@ -281,7 +281,7 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -299,7 +299,7 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 				externalTitle, externalAuthor, externalLocation,
 			).Scan(&bookID)
 			if err != nil {
-				HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create external book")
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create external book")
 				return
 			}
 
@@ -313,7 +313,7 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			if err != nil || bookID == 0 {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(htmlErrorFragment("Invalid book ID")))
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid book ID")))
 				return
 			}
 		}
@@ -328,7 +328,7 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			errs.Required("reader_name", "")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
@@ -395,13 +395,12 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			bookID, startPage, endPage, totalPages, entireBook, readAt, readerName, notesPtr,
 		)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to create reading log entry")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create reading log entry")
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Redirect", "/reading-log")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -413,13 +412,13 @@ func HTMLDeleteReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 			return
 		}
 
 		result, err := db.Exec("DELETE FROM reading_logs WHERE id = ?", id)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to delete reading log entry")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete reading log entry")
 			return
 		}
 
@@ -427,12 +426,12 @@ func HTMLDeleteReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("Reading log entry not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
+		// Empty 200 body: hx-swap="outerHTML" on the row turns this into removal.
+		HTMLResponseDeleted(w)
 	}
 }
 
@@ -445,7 +444,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 			return
 		}
 
@@ -462,7 +461,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		rl.EntireBook = entireBook != 0
@@ -470,7 +469,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		// Load family members for reader dropdown
 		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer fmRows.Close()
@@ -630,14 +629,14 @@ func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		if err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid ID")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 			return
 		}
 
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment("Invalid request")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid request")))
 			return
 		}
 
@@ -651,7 +650,7 @@ func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			errs.Required("reader_name", "")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(htmlErrorFragment(errs.First())))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody(errs.First())))
 			return
 		}
 
@@ -768,7 +767,7 @@ func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		query := "UPDATE reading_logs SET " + setClause + " WHERE id = ?"
 		result, err := db.Exec(query, args...)
 		if err != nil {
-			HTMXErrorResponse(w, r, http.StatusInternalServerError, "Failed to update reading log entry")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update reading log entry")
 			return
 		}
 
@@ -776,14 +775,13 @@ func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 		if rowsAffected == 0 {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(htmlErrorFragment("Reading log entry not found")))
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
 			return
 		}
 
 		// Redirect back to reading log page on success
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("HX-Redirect", "/reading-log")
-		w.WriteHeader(http.StatusOK)
+		HTMLResponseNoBody(w, http.StatusOK)
 	}
 }
 
@@ -804,7 +802,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		query := `SELECT rl.id, rl.book_id, b.title, rl.start_page, rl.end_page, rl.total_pages, rl.entire_book, rl.read_at, rl.reader_name, rl.notes, rl.created_at FROM reading_logs rl JOIN books b ON b.id = rl.book_id ORDER BY rl.read_at DESC`
 		rows, err := db.Query(query)
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer rows.Close()
@@ -815,14 +813,14 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 			var entireBook int
 			err := rows.Scan(&rl.ID, &rl.BookID, &rl.BookTitle, &rl.StartPage, &rl.EndPage, &rl.TotalPages, &entireBook, &rl.ReadAt, &rl.ReaderName, &rl.Notes, &rl.CreatedAt)
 			if err != nil {
-				HTMXError(w, r, http.StatusInternalServerError)
+				HTMLServerError(w, r)
 				return
 			}
 			rl.EntireBook = entireBook != 0
 			logs = append(logs, rl)
 		}
 		if err = rows.Err(); err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		ctx.ReadingLogs = logs
@@ -830,7 +828,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		// Load family members for the "Log Reading" modal
 		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer fmRows.Close()
@@ -846,7 +844,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		// Load recent books for quick logging
 		bookRows, err := db.Query("SELECT id, title FROM books ORDER BY created_at DESC LIMIT 20")
 		if err != nil {
-			HTMXError(w, r, http.StatusInternalServerError)
+			HTMLServerError(w, r)
 			return
 		}
 		defer bookRows.Close()
