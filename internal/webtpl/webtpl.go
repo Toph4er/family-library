@@ -239,12 +239,12 @@ func SettingString(ctx context.Context, db *sql.DB, key, fallback string) string
 	if db == nil {
 		return fallback
 	}
-	var val string
-	err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", key).Scan(&val)
-	if err != nil || val == "" {
-		return fallback
+	// Served through the E3 micro-cache (30s TTL, invalidation on the app's
+	// own writes) — see settingscache.go for the staleness contract.
+	if v, ok := cachedSetting(ctx, db, key); ok && v != "" {
+		return v
 	}
-	return val
+	return fallback
 }
 
 // SettingGuestVisibility decodes the default_guest_visibility blob. Returns
@@ -253,8 +253,8 @@ func SettingGuestVisibility(ctx context.Context, db *sql.DB) map[string]bool {
 	if db == nil {
 		return nil
 	}
-	var value string
-	if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'default_guest_visibility'").Scan(&value); err != nil || value == "" {
+	value, ok := cachedSetting(ctx, db, "default_guest_visibility")
+	if !ok || value == "" {
 		return nil
 	}
 	var vis map[string]bool

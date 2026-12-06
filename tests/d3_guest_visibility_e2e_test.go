@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
 	"html/template"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Toph4er/family-library/internal/api"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/webtpl"
 )
 
@@ -21,14 +23,15 @@ import (
 // fields stripped on ALL surfaces that serve book data: the books list
 // page, the book detail page, and the JSON /books/search endpoint.
 
-// setGuestVisibility writes the default_guest_visibility settings row —
-// the same row the settings-page UI edits via POST /settings/guest-visibility/update.
+// setGuestVisibility writes the default_guest_visibility settings row the
+// way the settings-page UI does — through repository.SettingsRepository,
+// which also invalidates the E3 webtpl settings micro-cache. (A raw UPDATE
+// here would be an out-of-band write: by design the micro-cache would keep
+// serving the old blob until its TTL expires.)
 func setGuestVisibility(t *testing.T, env *testEnv, blob string) {
 	t.Helper()
-	if _, err := env.db.Exec(
-		"UPDATE settings SET value = ? WHERE key = 'default_guest_visibility'",
-		blob,
-	); err != nil {
+	repo := repository.NewSettingsRepository(env.db)
+	if err := repo.Set(context.Background(), "default_guest_visibility", blob); err != nil {
 		t.Fatalf("set default_guest_visibility: %v", err)
 	}
 }

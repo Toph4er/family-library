@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/Toph4er/family-library/internal/webtpl"
 )
 
 // openSettingsTestDB opens an in-memory SQLite DB with just the settings
@@ -25,6 +27,10 @@ func openSettingsTestDB(t *testing.T) *sql.DB {
 	if _, err := db.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatalf("create settings table: %v", err)
 	}
+	// The E3 settings micro-cache is keyed by *sql.DB pointer; a DB freed
+	// by an earlier test could share this address within the cache TTL.
+	// Clear the key this suite exercises so every test reads its own DB.
+	webtpl.InvalidateSetting("default_guest_visibility")
 	return db
 }
 

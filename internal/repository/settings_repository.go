@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/Toph4er/family-library/internal/models"
+	"github.com/Toph4er/family-library/internal/webtpl"
 )
 
 // sqliteSettingsRepository is the SettingsRepository implementation over the
@@ -32,7 +33,9 @@ func (r *sqliteSettingsRepository) GetByKey(ctx context.Context, key string) (*m
 	return &s, nil
 }
 
-// Set upserts a setting value (INSERT ... ON CONFLICT keeps updated_at fresh).
+// Set upserts a setting value (INSERT ... ON CONFLICT keeps updated_at
+// fresh). It also drops the key from the webtpl settings micro-cache (E3)
+// so the write is visible to render paths immediately.
 func (r *sqliteSettingsRepository) Set(ctx context.Context, key, value string) error {
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO settings (key, value) VALUES (?, ?)
@@ -41,6 +44,7 @@ func (r *sqliteSettingsRepository) Set(ctx context.Context, key, value string) e
 	if err != nil {
 		return fmt.Errorf("set setting %q: %w", key, err)
 	}
+	webtpl.InvalidateSetting(key)
 	return nil
 }
 
