@@ -1,10 +1,14 @@
 package middleware
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 )
 
 // TestSecurityHeadersCSP_Tightened pins M6: the CSP must NOT contain
@@ -82,3 +86,53 @@ func TestSecurityHeaders_OtherHeaders(t *testing.T) {
 		t.Error("missing Strict-Transport-Security header")
 	}
 }
+
+// TestRequestLoggerIncludesRequestID pins A5: RequestLogger must log the
+// chi RequestID. The old code read r.Context().Value("request.id"), which
+// never matches chi's untyped context key, so the field was always nil.
+func TestRequestLoggerIncludesRequestID(t *testing.T) {
+	// Capture slog records emitted while serving the request.
+	var got []any
+	handler := captureHandler{onRecord: func(as []any) { got = as }}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(&handler))
+	defer slog.SetDefault(prev)
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	h := chimiddleware.RequestID(RequestLogger(next))
+
+	req := httptest.NewRequest("GET", "/books", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	// scan attrs: "request_id" followed by value
+	for i := 0; i+1 < len(got); i++ {
+		if k, ok := got[i].(string); ok && k == "request_id" {
+			v, ok := got[i+1].(slog.Value)
+			if !ok || v.String() == "" || v.Kind() != slog.KindString {
+				t.Fatalf("request_id attr present but empty/nil: %#v", got[i+1])
+			}
+			return
+		}
+	}
+	t.Fatalf("request log record missing request_id attr: %#v", got)
+}
+
+// captureHandler is a minimal slog.Handler that flattens attrs and hands the
+// full attr list to onRecord for each record.
+type captureHandler struct {
+	onRecord func([]any)
+}
+
+func (c *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (c *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	as := make([]any, 0, r.NumAttrs()*2)
+	r.Attrs(func(a slog.Attr) bool {
+		as = append(as, a.Key, a.Value)
+		return true
+	})
+	c.onRecord(as)
+	return nil
+}
+func (c *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return c }
+func (c *captureHandler) WithGroup(string) slog.Handler      { return c }

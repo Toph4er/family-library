@@ -114,7 +114,7 @@ func RequestLogger(next http.Handler) http.Handler {
 			"remote_addr", ClientIP(r),
 			"status", wrapped.status,
 			"duration", duration.String(),
-			"request_id", r.Context().Value("request.id"),
+			"request_id", chimiddleware.GetReqID(r.Context()),
 		)
 	})
 }
