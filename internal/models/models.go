@@ -170,37 +170,6 @@ type WishlistItem struct {
 	IsAdmin bool `json:"-"`
 }
 
-// CreateBookRequest represents a book creation request body
-type CreateBookRequest struct {
-	ISBN              *string `json:"isbn"`
-	Title             string  `json:"title" validate:"required"`
-	Subtitle          *string `json:"subtitle"`
-	Authors           *string `json:"authors"`
-	Illustrators      *string `json:"illustrators"`
-	Publisher         *string `json:"publisher"`
-	PublicationYear   *int    `json:"publication_year"`
-	PageCount         *int    `json:"page_count"`
-	BookType          *string `json:"book_type"`
-	ReadingLevels     *string `json:"reading_levels"`
-	Genres            *string `json:"genres"`
-	Themes            *string `json:"themes"`
-	Awards            *string `json:"awards"`
-	GiftFrom          *string `json:"gift_from"`
-	GiftRelationship  *string `json:"gift_relationship"`
-	DateReceived      *string `json:"date_received"`
-	Condition         *string `json:"condition"`
-	Location          *string `json:"location"`
-	Notes             *string `json:"notes"`
-	ChildRating       *int    `json:"child_rating"`
-	DeweyDecimalClass *string `json:"dewey_decimal_class"`
-	AgeRange          *string `json:"age_range"`
-	Series            *string `json:"series"`
-	Language          *string `json:"language"`
-	SubjectPlaces     *string `json:"subject_places"`
-	SubjectPeople     *string `json:"subject_people"`
-	SubjectTimes      *string `json:"subject_times"`
-}
-
 // UpdateBookRequest represents a book update request body
 type UpdateBookRequest struct {
 	ISBN              *string `json:"isbn"`
@@ -237,34 +206,6 @@ type UpdateBookRequest struct {
 	SubjectTimes      *string `json:"subject_times"`
 }
 
-// CreateWishlistItemRequest represents a wishlist item creation request
-type CreateWishlistItemRequest struct {
-	Title          string  `json:"title" validate:"required"`
-	Author         *string `json:"author"`
-	ISBN           *string `json:"isbn"`
-	Reason         *string `json:"reason"`
-	Priority       *int    `json:"priority"`
-	AmazonURL      *string `json:"amazon_url"`
-	ThriftbooksURL *string `json:"thriftbooks_url"`
-	OtherURLs      *string `json:"other_urls"`
-	Notes          *string `json:"notes"`
-}
-
-// UpdateWishlistItemRequest represents a wishlist item update request
-type UpdateWishlistItemRequest struct {
-	Title          *string `json:"title"`
-	Author         *string `json:"author"`
-	ISBN           *string `json:"isbn"`
-	Reason         *string `json:"reason"`
-	Priority       *int    `json:"priority"`
-	AmazonURL      *string `json:"amazon_url"`
-	ThriftbooksURL *string `json:"thriftbooks_url"`
-	OtherURLs      *string `json:"other_urls"`
-	CoverImageURL  *string `json:"cover_image_url"`
-	RequestedBy    *string `json:"requested_by"`
-	Notes          *string `json:"notes"`
-}
-
 // FamilyMember represents a family member
 type FamilyMember struct {
 	ID        int64  `json:"id" db:"id"`
@@ -272,18 +213,6 @@ type FamilyMember struct {
 	Relation  string `json:"relation" db:"relation"`
 	CreatedAt string `json:"created_at" db:"created_at"`
 	UpdatedAt string `json:"updated_at" db:"updated_at"`
-}
-
-// CreateFamilyMemberRequest represents a family member creation request
-type CreateFamilyMemberRequest struct {
-	Name     string `json:"name" validate:"required"`
-	Relation string `json:"relation" validate:"required"`
-}
-
-// UpdateFamilyMemberRequest represents a family member update request
-type UpdateFamilyMemberRequest struct {
-	Name     *string `json:"name"`
-	Relation *string `json:"relation"`
 }
 
 // ReadingLog represents a reading session entry
@@ -318,34 +247,6 @@ type User struct {
 	Role        string  `json:"role" db:"role"`
 	DisplayName *string `json:"display_name,omitempty" db:"display_name"`
 	CreatedAt   string  `json:"created_at" db:"created_at"`
-}
-
-// CreateUserRequest represents a user creation request.
-type CreateUserRequest struct {
-	Username    string  `json:"username" validate:"required"`
-	Password    string  `json:"password" validate:"required"`
-	DisplayName *string `json:"display_name,omitempty"`
-}
-
-// UpdateUserRequest represents a partial user update request.
-type UpdateUserRequest struct {
-	Role        *string `json:"role"`
-	DisplayName *string `json:"display_name,omitempty"`
-}
-
-// ReadingLogWithBook is a reading log entry joined with its book title.
-type ReadingLogWithBook struct {
-	ID         int64   `json:"id" db:"id"`
-	BookID     int64   `json:"book_id" db:"book_id"`
-	StartPage  *int    `json:"start_page,omitempty" db:"start_page"`
-	EndPage    *int    `json:"end_page,omitempty" db:"end_page"`
-	TotalPages *int    `json:"total_pages,omitempty" db:"total_pages"`
-	EntireBook bool    `json:"entire_book" db:"entire_book"`
-	ReadAt     string  `json:"read_at" db:"read_at"`
-	ReaderName *string `json:"reader_name,omitempty" db:"reader_name"`
-	Notes      *string `json:"notes,omitempty" db:"notes"`
-	CreatedAt  string  `json:"created_at" db:"created_at"`
-	BookTitle  string  `json:"book_title"` // from JOIN, not a DB column
 }
 
 // Setting represents a key-value application setting.

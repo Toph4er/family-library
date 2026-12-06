@@ -45,7 +45,7 @@ func TestBooksPage_ApostropheQueryDoesNot500(t *testing.T) {
 	seedBook(t, env, "We're going on a trip", "A. Smith")
 	cookie := loginAndGetCookie(t, env)
 
-	handler := pages.RenderBooksPage(booksPageTemplate(t), env.db.DB, env.auth.Store(), auth.SessionID)
+	handler := pages.RenderBooksPage(booksPageTemplate(t), env.db, env.auth.Store(), auth.SessionID)
 
 	for _, q := range apostropheQueries {
 		req := httptest.NewRequest("GET", "/books", nil)
@@ -85,7 +85,7 @@ func TestBookSearchHandler_ApostropheDoesNot500(t *testing.T) {
 	env := setupTestEnv(t)
 	seedBook(t, env, "We're going on a trip", "A. Smith")
 
-	handler := pages.BookSearchHandler(env.db.DB)
+	handler := pages.BookSearchHandler(env.db)
 	req := httptest.NewRequest("GET", "/books/search", nil)
 	req.URL.RawQuery = url.Values{"q": {"We're going"}}.Encode()
 	rec := httptest.NewRecorder()
@@ -114,7 +114,7 @@ func TestBookSelector_ApostropheDoesNot500(t *testing.T) {
 	env := setupTestEnv(t)
 	seedBook(t, env, "We're going on a trip", "A. Smith")
 
-	handler := handlers.HTMLBookSelectorHandler(env.db.DB)
+	handler := handlers.HTMLBookSelectorHandler(env.db)
 	req := httptest.NewRequest("GET", "/reading-logs/book-selector", nil)
 	req.URL.RawQuery = url.Values{"q": {"We're going"}}.Encode()
 	rec := httptest.NewRecorder()
@@ -141,7 +141,7 @@ func TestBookSelector_SearchReturnsPartial(t *testing.T) {
 	env := setupTestEnv(t)
 	seedBook(t, env, "Test Driven Development", "A. Smith")
 
-	handler := handlers.HTMLBookSelectorHandler(env.db.DB)
+	handler := handlers.HTMLBookSelectorHandler(env.db)
 	req := httptest.NewRequest("GET", "/reading-logs/book-selector", nil)
 	req.URL.RawQuery = url.Values{"q": {"test"}}.Encode()
 	rec := httptest.NewRecorder()
@@ -165,7 +165,7 @@ func TestBookSelector_InitialLoadReturnsFullModal(t *testing.T) {
 	env := setupTestEnv(t)
 	seedBook(t, env, "Test Driven Development", "A. Smith")
 
-	handler := handlers.HTMLBookSelectorHandler(env.db.DB)
+	handler := handlers.HTMLBookSelectorHandler(env.db)
 	req := httptest.NewRequest("GET", "/reading-logs/book-selector", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

@@ -2,25 +2,20 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
-	sqldb "github.com/Toph4er/family-library/internal/db"
+	"github.com/Toph4er/family-library/internal/models"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
 
 	"github.com/go-chi/chi/v5"
 )
 
-const wishlistColumns = `
-	id, title, author, isbn, reason, priority,
-	amazon_url, thriftbooks_url, other_urls,
-	cover_image_url, requested_by, requested_at,
-	fulfilled, fulfilled_at, notes
-`
-
 // DeleteWishlistItemHandler removes a wishlist item.
-func DeleteWishlistItemHandler(db *sql.DB) http.HandlerFunc {
+func DeleteWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -29,19 +24,12 @@ func DeleteWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		result, err := db.Exec("DELETE FROM wishlist WHERE id = ?", id)
-		if err != nil {
+		if err := wishlistRepo.Delete(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				JSONError(w, r, http.StatusNotFound, "wishlist item not found")
+				return
+			}
 			JSONError(w, r, http.StatusInternalServerError, "database error")
-			return
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			JSONError(w, r, http.StatusInternalServerError, "database error")
-			return
-		}
-		if rowsAffected == 0 {
-			JSONError(w, r, http.StatusNotFound, "wishlist item not found")
 			return
 		}
 
@@ -52,7 +40,7 @@ func DeleteWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // FulfillWishlistItemHandler marks a wishlist item as fulfilled.
-func FulfillWishlistItemHandler(db *sql.DB) http.HandlerFunc {
+func FulfillWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -61,27 +49,17 @@ func FulfillWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		query := `UPDATE wishlist SET fulfilled = 1, fulfilled_at = CURRENT_TIMESTAMP WHERE id = ?`
-
-		result, err := db.Exec(query, id)
-		if err != nil {
+		if err := wishlistRepo.Fulfill(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				JSONError(w, r, http.StatusNotFound, "wishlist item not found")
+				return
+			}
 			JSONError(w, r, http.StatusInternalServerError, "database error")
-			return
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			JSONError(w, r, http.StatusInternalServerError, "database error")
-			return
-		}
-		if rowsAffected == 0 {
-			JSONError(w, r, http.StatusNotFound, "wishlist item not found")
 			return
 		}
 
 		// Return the updated item
-		row := db.QueryRow(`SELECT `+wishlistColumns+` FROM wishlist WHERE id = ?`, id)
-		item, err := sqldb.ScanWishlistItem(row)
+		item, err := wishlistRepo.GetByID(r.Context(), id)
 		if err != nil {
 			JSONError(w, r, http.StatusInternalServerError, "database error")
 			return
@@ -92,7 +70,7 @@ func FulfillWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLCreateWishlistItemHandler creates a wishlist item from form-encoded data.
-func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
+func HTMLCreateWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -129,14 +107,18 @@ func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		query := `
-			INSERT INTO wishlist (title, author, isbn, reason, priority,
-				amazon_url, thriftbooks_url, cover_image_url, notes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`
-		_, err := db.Exec(query, title, author, isbn, reason, priority,
-			amazonURL, thriftbooksURL, coverImageURL, notes)
-		if err != nil {
+		_, cerr := wishlistRepo.Create(r.Context(), &models.WishlistItem{
+			Title:          title,
+			Author:         author,
+			ISBN:           isbn,
+			Reason:         reason,
+			Priority:       priority,
+			AmazonURL:      amazonURL,
+			ThriftbooksURL: thriftbooksURL,
+			CoverImageURL:  coverImageURL,
+			Notes:          notes,
+		})
+		if cerr != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to add to wishlist")
 			return
 		}
@@ -147,7 +129,7 @@ func HTMLCreateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLUpdateWishlistItemHandler updates a wishlist item from form-encoded data.
-func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -193,24 +175,24 @@ func HTMLUpdateWishlistItemHandler(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		query := `
-			UPDATE wishlist SET
-				title = ?, author = ?, isbn = ?, reason = ?, priority = ?,
-				amazon_url = ?, thriftbooks_url = ?, cover_image_url = ?, notes = ?
-			WHERE id = ?
-		`
-		result, err := db.Exec(query, title, author, isbn, reason, priority,
-			amazonURL, thriftbooksURL, coverImageURL, notes, id)
-		if err != nil {
+		if err := wishlistRepo.UpdatePartial(r.Context(), id, &models.WishlistItem{
+			Title:          title,
+			Author:         author,
+			ISBN:           isbn,
+			Reason:         reason,
+			Priority:       priority,
+			AmazonURL:      amazonURL,
+			ThriftbooksURL: thriftbooksURL,
+			CoverImageURL:  coverImageURL,
+			Notes:          notes,
+		}); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Wishlist item not found")))
+				return
+			}
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update wishlist item")
-			return
-		}
-
-		rowsAffected, _ := result.RowsAffected()
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("Wishlist item not found")))
 			return
 		}
 

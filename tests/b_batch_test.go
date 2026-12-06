@@ -11,6 +11,7 @@ import (
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/handlers"
 	"github.com/Toph4er/family-library/internal/middleware"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // loginWithToken performs a login and returns (session cookie, CSRF token of
@@ -193,7 +194,7 @@ func TestB4_DeleteUserGuards(t *testing.T) {
 		req := httptest.NewRequest("DELETE", "/settings/users/0", nil)
 		req = setURLParam(req, "id", strconv.FormatInt(target, 10))
 		req.Header.Set("Cookie", callerCookie)
-		wrapped := env.auth.RequireAdminHTML(handlers.HTMLDeleteUserHandler(env.db.DB))
+		wrapped := env.auth.RequireAdminHTML(handlers.HTMLDeleteUserHandler(repository.NewUserRepository(env.db)))
 		rec := httptest.NewRecorder()
 		wrapped.ServeHTTP(rec, req)
 		return rec

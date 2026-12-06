@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Toph4er/family-library/internal/handlers"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 func TestDeleteWishlistItemHandler_Success(t *testing.T) {
@@ -20,7 +21,7 @@ func TestDeleteWishlistItemHandler_Success(t *testing.T) {
 	}
 	id, _ := result.LastInsertId()
 
-	handler := handlers.DeleteWishlistItemHandler(env.db.DB)
+	handler := handlers.DeleteWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("DELETE", "/wishlist/1", nil)
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 	rec := httptest.NewRecorder()
@@ -51,7 +52,7 @@ func TestDeleteWishlistItemHandler_Success(t *testing.T) {
 func TestDeleteWishlistItemHandler_NotFound(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.DeleteWishlistItemHandler(env.db.DB)
+	handler := handlers.DeleteWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("DELETE", "/wishlist/999", nil)
 	req = setURLParam(req, "id", "999")
 	rec := httptest.NewRecorder()
@@ -66,7 +67,7 @@ func TestDeleteWishlistItemHandler_NotFound(t *testing.T) {
 func TestDeleteWishlistItemHandler_InvalidID(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.DeleteWishlistItemHandler(env.db.DB)
+	handler := handlers.DeleteWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("DELETE", "/wishlist/abc", nil)
 	req = setURLParam(req, "id", "abc")
 	rec := httptest.NewRecorder()
@@ -88,7 +89,7 @@ func TestFulfillWishlistItemHandler_Success(t *testing.T) {
 	}
 	id, _ := result.LastInsertId()
 
-	handler := handlers.FulfillWishlistItemHandler(env.db.DB)
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("POST", "/wishlist/1/fulfill", nil)
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 	rec := httptest.NewRecorder()
@@ -113,7 +114,7 @@ func TestFulfillWishlistItemHandler_Success(t *testing.T) {
 func TestFulfillWishlistItemHandler_NotFound(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.FulfillWishlistItemHandler(env.db.DB)
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("POST", "/wishlist/999/fulfill", nil)
 	req = setURLParam(req, "id", "999")
 	rec := httptest.NewRecorder()
@@ -128,7 +129,7 @@ func TestFulfillWishlistItemHandler_NotFound(t *testing.T) {
 func TestFulfillWishlistItemHandler_InvalidID(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.FulfillWishlistItemHandler(env.db.DB)
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
 	req := httptest.NewRequest("POST", "/wishlist/abc/fulfill", nil)
 	req = setURLParam(req, "id", "abc")
 	rec := httptest.NewRecorder()

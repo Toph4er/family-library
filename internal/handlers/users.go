@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Toph4er/family-library/internal/auth"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // userResponse is the user data returned in API responses (without password_hash).
@@ -19,13 +21,6 @@ type userResponse struct {
 	Role        string  `json:"role"`
 	DisplayName *string `json:"display_name"`
 	CreatedAt   string  `json:"created_at"`
-}
-
-// scanUserRow scans a *sql.Row into a userResponse.
-func scanUserRow(row *sql.Row) (userResponse, error) {
-	u := userResponse{}
-	err := row.Scan(&u.ID, &u.Username, &u.Role, &u.DisplayName, &u.CreatedAt)
-	return u, err
 }
 
 // isUniqueConstraintError checks if an error is a SQLite UNIQUE constraint violation.
@@ -43,21 +38,10 @@ func sessionUserID(r *http.Request) int64 {
 	return 0
 }
 
-// invalidateSessions rotates every admin's session epoch. Admin sessions are
-// bearer-style cookies: deleting or demoting an admin revokes only that
-// admin's own sessions via the token_version check, but any other fleet
-// admin's still-valid cookie would otherwise keep admin rights over them.
-// Bumping everyone's token_version on fleet-mutating operations is the cheap,
-// correct revocation at this scale; every other admin re-logs in once.
-func invalidateAllAdminSessions(db *sql.DB) error {
-	_, err := db.Exec("UPDATE users SET token_version = token_version + 1")
-	return err
-}
-
 // HTMLUserFormHandler returns a modal HTML fragment for creating or editing a user.
 // For new users: GET /settings/users/new-form
 // For editing: GET /settings/users/{id}/edit
-func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUserFormHandler(userRepo repository.UserRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		isEdit := idStr != ""
@@ -71,16 +55,19 @@ func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
 				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid user ID")))
 				return
 			}
-			row := db.QueryRow(
-				"SELECT id, username, role, display_name, created_at FROM users WHERE id = ?",
-				id,
-			)
-			user, err = scanUserRow(row)
+			fetched, err := userRepo.GetByID(r.Context(), id)
 			if err != nil {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusNotFound)
 				_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
 				return
+			}
+			user = userResponse{
+				ID:          fetched.ID,
+				Username:    fetched.Username,
+				Role:        fetched.Role,
+				DisplayName: fetched.DisplayName,
+				CreatedAt:   fetched.CreatedAt,
 			}
 		}
 
@@ -161,7 +148,7 @@ func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
 // HTMLCreateUserHandler creates a new admin user via HTMX (form-encoded).
 // On success: returns a success toast trigger.
 // On failure: returns an HTML error fragment.
-func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
+func HTMLCreateUserHandler(userRepo repository.UserRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -198,10 +185,7 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 			displayNamePtr = &displayName
 		}
 
-		_, err = db.Exec(
-			"INSERT INTO users (username, password_hash, role, display_name) VALUES (?, ?, 'admin', ?)",
-			username, hash, displayNamePtr,
-		)
+		_, err = userRepo.Create(r.Context(), username, hash, "admin", displayNamePtr)
 		if err != nil {
 			if isUniqueConstraintError(err) {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -215,7 +199,7 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 
 		// The new admin needs their own login; rotating everyone else's epoch
 		// invalidates their sessions, so they simply re-login once.
-		if err := invalidateAllAdminSessions(db); err != nil {
+		if err := userRepo.BumpAllTokenVersions(r.Context()); err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to finalize user creation")
 			return
 		}
@@ -230,7 +214,7 @@ func HTMLCreateUserHandler(db *sql.DB) http.HandlerFunc {
 // HTMLUpdateUserHandler updates a user via HTMX (form-encoded).
 // On success: returns a success toast trigger.
 // On failure: returns an HTML error fragment.
-func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateUserHandler(userRepo repository.UserRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
@@ -260,63 +244,60 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var fields []updateField
-		if displayName != "" {
-			fields = append(fields, updateField{column: "display_name", value: displayName})
-		}
-		if role != "" {
-			fields = append(fields, updateField{column: "role", value: role})
-		}
-		if password != "" {
-			// A non-blank password means "set a new password"; a blank one means
-			// "keep current" (matches the "(leave blank to keep current)" label in
-			// the edit modal). Hashing is identical to the create path.
-			hash, err := auth.HashPassword(password)
-			if err != nil {
-				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to hash password")
-				return
-			}
-			fields = append(fields, updateField{column: "password_hash", value: hash})
-			// A password change rotates the session epoch of that user, so every
-			// session issued under the old password (including the caller's own)
-			// is revoked (B3). Other admins re-login once via the fleet bump.
-			fields = append(fields, rawField("token_version", "token_version + 1"))
-			if err := invalidateAllAdminSessions(db); err != nil {
-				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
-				return
-			}
-		}
-
-		if len(fields) == 0 {
+		if displayName == "" && role == "" && password == "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(HTMLResponseMessageBody("No fields to update")))
 			return
 		}
 
-		fields = append(fields, rawField("updated_at", "CURRENT_TIMESTAMP"))
-
-		setClause, args := buildUpdateClauses(fields)
-		args = append(args, id)
-
-		// #nosec G202 -- SET clauses are hardcoded column names, not from user input
-		query := "UPDATE users SET " + setClause + " WHERE id = ?"
-		result, err := db.Exec(query, args...)
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
-			return
+		// Profile fields go through the repository's partial update.
+		var dnPtr, rolePtr *string
+		if displayName != "" {
+			dnPtr = &displayName
+		}
+		if role != "" {
+			rolePtr = &role
+		}
+		if dnPtr != nil || rolePtr != nil {
+			if err := userRepo.UpdatePartial(r.Context(), id, dnPtr, rolePtr); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
+					return
+				}
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
 		}
 
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check update result")
-			return
-		}
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
-			return
+		if password != "" {
+			// A non-blank password means "set a new password"; a blank one means
+			// "keep current" (matches the "(leave blank to keep current)" label in
+			// the edit modal). Hashing is identical to the create path. SetPasswordHash
+			// bumps that user's token_version, so every session issued under the
+			// old password (including the caller's own) is revoked (B3). Other
+			// admins re-login once via the fleet bump below.
+			hash, err := auth.HashPassword(password)
+			if err != nil {
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to hash password")
+				return
+			}
+			if err := userRepo.SetPasswordHash(r.Context(), id, hash); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
+					return
+				}
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
+			if err := userRepo.BumpAllTokenVersions(r.Context()); err != nil {
+				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -329,7 +310,7 @@ func HTMLUpdateUserHandler(db *sql.DB) http.HandlerFunc {
 // HTMLDeleteUserHandler deletes a user via HTMX.
 // On success: returns empty string (HTMX removes the row via outerHTML swap).
 // On failure: returns an HTML error fragment.
-func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
+func HTMLDeleteUserHandler(userRepo repository.UserRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
@@ -348,8 +329,7 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 			_, _ = w.Write([]byte(HTMLResponseMessageBody("You cannot delete your own account")))
 			return
 		}
-		var remainingAdmins int
-		err = db.QueryRow("SELECT COUNT(*) FROM users WHERE role = 'admin' AND id != ?", id).Scan(&remainingAdmins)
+		remainingAdmins, err := userRepo.CountOtherAdmins(r.Context(), id)
 		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check remaining admins")
 			return
@@ -361,28 +341,21 @@ func HTMLDeleteUserHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		result, err := db.Exec("DELETE FROM users WHERE id = ?", id)
-		if err != nil {
+		if err := userRepo.Delete(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
+				return
+			}
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete user")
-			return
-		}
-
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to check delete result")
-			return
-		}
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("User not found")))
 			return
 		}
 
 		// Revocation: the deleted user's own sessions die via the B3 existence
 		// check; rotate the remaining admins' epochs so no surviving cookie
 		// retains admin rights over the fleet mutation.
-		if err := invalidateAllAdminSessions(db); err != nil {
+		if err := userRepo.BumpAllTokenVersions(r.Context()); err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to finalize user deletion")
 			return
 		}

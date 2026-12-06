@@ -104,7 +104,7 @@ func TestSeedAdminUser_SetsDisplayName(t *testing.T) {
 
 	runMigrations(t, database)
 
-	authSvc := auth.New(database.DB, []byte("test-session-secret-that-is-32-bytes!!"))
+	authSvc := auth.New(database, []byte("test-session-secret-that-is-32-bytes!!"))
 	if err := authSvc.SeedAdminUser(testUsername, testPassword); err != nil {
 		t.Fatalf("SeedAdminUser failed: %v", err)
 	}
@@ -152,7 +152,7 @@ func TestHTMLSettingsPage_NullDisplayName(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.Handle("/settings", env.auth.RequireAdminHTML(
-		handlers.RenderSettingsPage(tmpl, env.db.DB, env.auth.Store(), auth.SessionID),
+		handlers.RenderSettingsPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
 	))
 
 	cookie := loginAndGetCookie(t, env)

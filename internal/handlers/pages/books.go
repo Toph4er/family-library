@@ -294,11 +294,16 @@ func RenderBookFormPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 	}
 }
 
-// loadGuestVisibility reads the admin's default_guest_visibility setting — the
-// same blob the settings UI edits under "Guest book visibility". It maps each
-// book field to whether it is visible to guests. Returns nil when the setting
-// is absent or malformed, in which case callers leave the book unfiltered
-// (matching FilterForGuest's empty-blob = show-all convention).
+// loadGuestVisibility reads the admin's default_guest_visibility setting -
+// the same blob the settings UI edits under "Guest book visibility". It maps
+// each book field to whether it is visible to guests. Returns nil when the
+// setting is absent, empty, or malformed, in which case callers leave the
+// book unfiltered (show-all convention).
+//
+// NOTE: pages cannot import internal/repository (repository imports pages
+// for SafeFTS5Query), so this reads the settings row directly with the same
+// SQL the SettingsRepository uses. The repository wiring lives one layer up
+// (api/router.go -> handlers -> repository.SettingsRepository).
 func loadGuestVisibility(db *sql.DB) map[string]bool {
 	if db == nil {
 		return nil

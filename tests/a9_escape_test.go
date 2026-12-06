@@ -3,6 +3,7 @@ package tests
 
 import (
 	"github.com/Toph4er/family-library/internal/handlers"
+	"github.com/Toph4er/family-library/internal/repository"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestHTMLUserFormHandler_EscapesIDInHxAttr(t *testing.T) {
 	env := setupTestEnv(t)
 	cookie := loginAndGetCookie(t, env)
 
-	h := handlers.HTMLUserFormHandler(env.db.DB)
+	h := handlers.HTMLUserFormHandler(repository.NewUserRepository(env.db))
 	// id "1\" onmouseover=\"alert(1)" would break out of hx-put="..." unescaped.
 	req := httptest.NewRequest("GET", "/settings/users/1%22%20onmouseover%3D%22alert(1)", nil)
 	req = setURLParam(req, "id", `1" onmouseover="alert(1)`)

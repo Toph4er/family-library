@@ -2,7 +2,7 @@
 package db
 
 import (
-	"github.com/jmoiron/sqlx"
+	"database/sql"
 
 	_ "modernc.org/sqlite"
 )
@@ -15,11 +15,13 @@ import (
 // (Issuing them as one-off Exec statements would only ever configure the
 // single connection that happened to execute them.)
 //
-// The returned *sqlx.DB wraps *sql.DB and adds struct-mapping support.
-func Open(path string) (*sqlx.DB, error) {
+// The returned *sql.DB is the app's single database handle type — all
+// repositories, handlers, and middleware take *sql.DB (Batch D4 retired the
+// *sqlx.DB wrapper; nothing used sqlx struct mapping beyond plain queries).
+func Open(path string) (*sql.DB, error) {
 	dsn := path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)"
 
-	database, err := sqlx.Open("sqlite", dsn)
+	database, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}

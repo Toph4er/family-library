@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Toph4er/family-library/internal/handlers"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // CSP-compatibility regression tests for the v1.0.4 (M6) regression that
@@ -154,13 +155,13 @@ func TestServerRenderedHTMXFragments_NoInlineScriptHandlers(t *testing.T) {
 		path    string
 		handler http.HandlerFunc
 	}{
-		{"book-selector initial", "GET", "/reading-logs/book-selector", "/reading-logs/book-selector", handlers.HTMLBookSelectorHandler(env.db.DB)},
-		{"book-selector search", "GET", "/reading-logs/book-selector", "/reading-logs/book-selector?q=goodnight", handlers.HTMLBookSelectorHandler(env.db.DB)},
-		{"reading-log new-form", "GET", "/reading-logs/{book_id}/new-form", "/reading-logs/1/new-form", handlers.HTMLReadingLogFormHandler(env.db.DB)},
-		{"reading-log edit-form", "GET", "/reading-logs/{id}/edit-form", "/reading-logs/1/edit-form", handlers.HTMLReadingLogEditFormHandler(env.db.DB)},
-		{"user form new", "GET", "/settings/users/new-form", "/settings/users/new-form", handlers.HTMLUserFormHandler(env.db.DB)},
-		{"user form edit", "GET", "/settings/users/{id}/edit", "/settings/users/1/edit", handlers.HTMLUserFormHandler(env.db.DB)},
-		{"family form new", "GET", "/settings/family-members/new-form", "/settings/family-members/new-form", handlers.HTMLFamilyMemberFormHandler(env.db)},
+		{"book-selector initial", "GET", "/reading-logs/book-selector", "/reading-logs/book-selector", handlers.HTMLBookSelectorHandler(env.db)},
+		{"book-selector search", "GET", "/reading-logs/book-selector", "/reading-logs/book-selector?q=goodnight", handlers.HTMLBookSelectorHandler(env.db)},
+		{"reading-log new-form", "GET", "/reading-logs/{book_id}/new-form", "/reading-logs/1/new-form", handlers.HTMLReadingLogFormHandler(env.db)},
+		{"reading-log edit-form", "GET", "/reading-logs/{id}/edit-form", "/reading-logs/1/edit-form", handlers.HTMLReadingLogEditFormHandler(env.db)},
+		{"user form new", "GET", "/settings/users/new-form", "/settings/users/new-form", handlers.HTMLUserFormHandler(repository.NewUserRepository(env.db))},
+		{"user form edit", "GET", "/settings/users/{id}/edit", "/settings/users/1/edit", handlers.HTMLUserFormHandler(repository.NewUserRepository(env.db))},
+		{"family form new", "GET", "/settings/family-members/new-form", "/settings/family-members/new-form", handlers.HTMLFamilyMemberFormHandler(repository.NewFamilyMemberRepository(env.db))},
 	}
 
 	for _, f := range fragments {
@@ -184,12 +185,12 @@ func TestBookSelector_ItemsExposeDataBookID(t *testing.T) {
 	env := setupTestEnv(t)
 	seedBook(t, env, "Goodnight Moon", "M. Wise Brown")
 
-	initial := renderFragment(t, "GET", "/reading-logs/book-selector", "/reading-logs/book-selector", handlers.HTMLBookSelectorHandler(env.db.DB))
+	initial := renderFragment(t, "GET", "/reading-logs/book-selector", "/reading-logs/book-selector", handlers.HTMLBookSelectorHandler(env.db))
 	if !strings.Contains(initial, `data-book-id="1"`) {
 		t.Errorf("initial book-selector result must carry data-book-id=\"1\":\n%s", initial)
 	}
 
-	search := renderFragment(t, "GET", "/reading-logs/book-selector", "/reading-logs/book-selector?q=goodnight", handlers.HTMLBookSelectorHandler(env.db.DB))
+	search := renderFragment(t, "GET", "/reading-logs/book-selector", "/reading-logs/book-selector?q=goodnight", handlers.HTMLBookSelectorHandler(env.db))
 	if !strings.Contains(search, `data-book-id="1"`) {
 		t.Errorf("search book-selector result must carry data-book-id=\"1\":\n%s", search)
 	}

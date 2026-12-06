@@ -73,11 +73,11 @@ func newTestRouter(t *testing.T) http.Handler {
 	if err := goose.SetDialect("sqlite"); err != nil {
 		t.Fatalf("goose dialect: %v", err)
 	}
-	if err := goose.Up(database.DB, "../../migrations"); err != nil {
+	if err := goose.Up(database, "../../migrations"); err != nil {
 		t.Fatalf("migrations: %v", err)
 	}
 
-	authSvc := auth.New(database.DB, []byte("test-session-secret-that-is-32-bytes!!"))
+	authSvc := auth.New(database, []byte("test-session-secret-that-is-32-bytes!!"))
 	authSvc.Store().Options.Secure = false
 	return NewRouter(database, authSvc, &RouterConfig{})
 }

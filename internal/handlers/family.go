@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jmoiron/sqlx"
 
 	"github.com/Toph4er/family-library/internal/models"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
 )
 
@@ -21,7 +21,7 @@ const familyMemberColumns = `id, name, relation, created_at, updated_at`
 // --- HTMX HTML Handlers ---
 
 // HTMLFamilyMemberFormHandler returns a modal HTML fragment for adding/editing a family member.
-func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
+func HTMLFamilyMemberFormHandler(familyRepo repository.FamilyMemberRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		isEdit := idStr != ""
@@ -35,8 +35,8 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid ID")))
 				return
 			}
-			var m models.FamilyMember
-			if err := db.Get(&m, "SELECT "+familyMemberColumns+" FROM family_members WHERE id = ?", id); err != nil {
+			m, err := familyRepo.GetByID(r.Context(), id)
+			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
 					http.NotFound(w, r)
 					return
@@ -44,7 +44,7 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 				HTMLServerError(w, r)
 				return
 			}
-			member = m
+			member = *m
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -117,7 +117,7 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 }
 
 // HTMLCreateFamilyMemberHandler creates a family member via HTMX form POST.
-func HTMLCreateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
+func HTMLCreateFamilyMemberHandler(familyRepo repository.FamilyMemberRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -139,7 +139,7 @@ func HTMLCreateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		_, err := db.Exec("INSERT INTO family_members (name, relation) VALUES (?, ?)", name, relation)
+		_, err := familyRepo.Create(r.Context(), name, relation)
 		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create family member")
 			return
@@ -151,7 +151,7 @@ func HTMLCreateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLUpdateFamilyMemberHandler updates a family member via HTMX form PUT.
-func HTMLUpdateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateFamilyMemberHandler(familyRepo repository.FamilyMemberRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -182,7 +182,7 @@ func HTMLUpdateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		_, err = db.Exec("UPDATE family_members SET name = ?, relation = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", name, relation, id)
+		err = familyRepo.Update(r.Context(), id, name, relation)
 		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update family member")
 			return
@@ -194,7 +194,7 @@ func HTMLUpdateFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLDeleteFamilyMemberHandler deletes a family member via HTMX DELETE.
-func HTMLDeleteFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
+func HTMLDeleteFamilyMemberHandler(familyRepo repository.FamilyMemberRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -205,17 +205,14 @@ func HTMLDeleteFamilyMemberHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		result, err := db.Exec("DELETE FROM family_members WHERE id = ?", id)
-		if err != nil {
+		if err := familyRepo.Delete(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Family member not found")))
+				return
+			}
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete family member")
-			return
-		}
-
-		rowsAffected, _ := result.RowsAffected()
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("Family member not found")))
 			return
 		}
 

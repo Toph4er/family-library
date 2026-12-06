@@ -180,7 +180,7 @@ func TestWishlistPage_AuthenticatedUsersGet200(t *testing.T) {
 	}
 
 	h := env.auth.RequireAuthHTML(
-		handlers.RenderWishlistPage(tmpl, env.db.DB, env.auth.Store(), auth.SessionID),
+		handlers.RenderWishlistPage(tmpl, env.db, env.auth.Store(), auth.SessionID),
 	)
 
 	for name, cookie := range map[string]string{

@@ -31,7 +31,7 @@ func TestHTMLCreateBookHandler_NonUniqueConstraintError(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -74,7 +74,7 @@ func TestHTMLUpdateBookHandler_NonUniqueConstraintError(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/"+strconv.FormatInt(id, 10)+"/update", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)

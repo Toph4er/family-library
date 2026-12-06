@@ -2,10 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
-
-	"github.com/jmoiron/sqlx"
 
 	"github.com/Toph4er/family-library/internal/db"
 	"github.com/Toph4er/family-library/internal/handlers/pages"
@@ -13,10 +12,10 @@ import (
 )
 
 type sqliteBookRepository struct {
-	db *sqlx.DB
+	db *sql.DB
 }
 
-func NewBookRepository(database *sqlx.DB) BookRepository {
+func NewBookRepository(database *sql.DB) BookRepository {
 	return &sqliteBookRepository{db: database}
 }
 
@@ -53,9 +52,11 @@ func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) er
 	id, _ := result.LastInsertId()
 	book.ID = id
 
-	if err := r.db.GetContext(ctx, book, "SELECT "+db.BookColumns+" FROM books WHERE id = ?", book.ID); err != nil { // #nosec G202 -- BookColumns is a constant
+	fetched, err := r.GetByID(ctx, book.ID)
+	if err != nil {
 		return fmt.Errorf("fetch created book: %w", err)
 	}
+	*book = *fetched
 
 	if book.Quantity == 0 {
 		book.Quantity = 1
@@ -274,7 +275,11 @@ func (r *sqliteBookRepository) List(ctx context.Context, filter string, page, pe
 		}
 
 		dataQuery := `SELECT ` + db.BookColumns + ` FROM books WHERE id IN (SELECT rowid FROM books_fts WHERE books_fts MATCH ?) ORDER BY books.title ASC LIMIT ? OFFSET ?` // #nosec G202 -- BookColumns is a constant
-		if err := r.db.SelectContext(ctx, &books, dataQuery, safeFilter, perPage, offset); err != nil {
+		rows, err := r.db.QueryContext(ctx, dataQuery, safeFilter, perPage, offset)
+		if err != nil {
+			return nil, 0, fmt.Errorf("search books: %w", err)
+		}
+		if err := scanBookRows(rows, &books); err != nil {
 			return nil, 0, fmt.Errorf("search books: %w", err)
 		}
 	} else {
@@ -283,7 +288,11 @@ func (r *sqliteBookRepository) List(ctx context.Context, filter string, page, pe
 		}
 
 		dataQuery := `SELECT ` + db.BookColumns + ` FROM books ORDER BY title ASC LIMIT ? OFFSET ?` // #nosec G202 -- BookColumns is a constant
-		if err := r.db.SelectContext(ctx, &books, dataQuery, perPage, offset); err != nil {
+		rows, err := r.db.QueryContext(ctx, dataQuery, perPage, offset)
+		if err != nil {
+			return nil, 0, fmt.Errorf("list books: %w", err)
+		}
+		if err := scanBookRows(rows, &books); err != nil {
 			return nil, 0, fmt.Errorf("list books: %w", err)
 		}
 	}
@@ -336,7 +345,11 @@ func (r *sqliteBookRepository) Search(ctx context.Context, query string, fields 
 	}
 
 	var books []models.Book
-	if err := r.db.SelectContext(ctx, &books, dataQuery, ftsQuery, perPage, offset); err != nil {
+	rows, err := r.db.QueryContext(ctx, dataQuery, ftsQuery, perPage, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("search books: %w", err)
+	}
+	if err := scanBookRows(rows, &books); err != nil {
 		return nil, 0, fmt.Errorf("search books: %w", err)
 	}
 
@@ -383,4 +396,21 @@ func (r *sqliteBookRepository) GetDistinctTags(ctx context.Context, column strin
 	}
 
 	return tags, nil
+}
+
+// scanBookRows scans a query's rows into a slice of models.Book using the
+// shared db.ScanBook scanner (the sqlx-free replacement for SelectContext).
+func scanBookRows(rows *sql.Rows, books *[]models.Book) error {
+	if rows == nil {
+		return fmt.Errorf("nil rows")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		b, err := db.ScanBook(rows)
+		if err != nil {
+			return err
+		}
+		*books = append(*books, *b)
+	}
+	return rows.Err()
 }

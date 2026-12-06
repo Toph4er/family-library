@@ -15,6 +15,7 @@ import (
 	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/handlers"
 	"github.com/Toph4er/family-library/internal/middleware"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // buildAdminHTMLRouter creates a chi router that wraps the given handler with
@@ -169,7 +170,7 @@ func TestHTMLCreateBookHandler_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -211,7 +212,7 @@ func TestHTMLCreateBookHandler_MissingTitle(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -240,7 +241,7 @@ func TestHTMLCreateBookHandler_DuplicateISBN(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -262,7 +263,7 @@ func TestHTMLCreateBookHandler_NotAuthenticated(t *testing.T) {
 	req := httptest.NewRequest("POST", "/books/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/create", handlers.HTMLCreateBookHandler(env.db))
 
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -298,7 +299,7 @@ func TestHTMLUpdateBookHandler_Success(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -348,7 +349,7 @@ func TestHTMLUpdateBookHandler_ClearFieldToNull(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -387,7 +388,7 @@ func TestHTMLUpdateBookHandler_NotFound(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", "999")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/books/{id}/update", handlers.HTMLUpdateBookHandler(env.db))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -412,7 +413,7 @@ func TestHTMLUpdateSettingHandler_Success(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "key", "cover_image_provider")
 
-	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(repository.NewSettingsRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -445,7 +446,7 @@ func TestHTMLUpdateSettingHandler_SensitiveKey(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "key", "guest_password_hash")
 
-	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(repository.NewSettingsRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -468,7 +469,7 @@ func TestHTMLUpdateSettingHandler_NotFound(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "key", "nonexistent")
 
-	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/update/{key}", handlers.HTMLUpdateSettingHandler(repository.NewSettingsRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -491,7 +492,7 @@ func TestHTMLUpdateGuestVisibilityHandler_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/settings/guest-visibility/update", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/settings/guest-visibility/update", handlers.HTMLUpdateGuestVisibilityHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/settings/guest-visibility/update", handlers.HTMLUpdateGuestVisibilityHandler(repository.NewSettingsRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -520,7 +521,7 @@ func TestHTMLUpdateGuestVisibilityHandler_InvalidJSON(t *testing.T) {
 	req := httptest.NewRequest("POST", "/settings/guest-visibility/update", strings.NewReader("not-json"))
 	req.Header.Set("Content-Type", "application/json")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/settings/guest-visibility/update", handlers.HTMLUpdateGuestVisibilityHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/settings/guest-visibility/update", handlers.HTMLUpdateGuestVisibilityHandler(repository.NewSettingsRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -664,7 +665,7 @@ func TestHTMLCreateUserHandler_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/settings/users", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/settings/users", handlers.HTMLCreateUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/settings/users", handlers.HTMLCreateUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -695,7 +696,7 @@ func TestHTMLCreateUserHandler_DuplicateUsername(t *testing.T) {
 	req := httptest.NewRequest("POST", "/settings/users", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/settings/users", handlers.HTMLCreateUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/settings/users", handlers.HTMLCreateUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -740,7 +741,7 @@ func TestHTMLUpdateUserHandler_PasswordOnly(t *testing.T) {
 	req := httptest.NewRequest("PUT", "/settings/users/"+fmt.Sprintf("%d", id), strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/users/{id}", handlers.HTMLUpdateUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/users/{id}", handlers.HTMLUpdateUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -796,7 +797,7 @@ func TestHTMLUpdateUserHandler_EmptyPasswordKeepsCurrent(t *testing.T) {
 	req := httptest.NewRequest("PUT", "/settings/users/"+fmt.Sprintf("%d", id), strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/users/{id}", handlers.HTMLUpdateUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/users/{id}", handlers.HTMLUpdateUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -847,7 +848,7 @@ func TestHTMLDeleteUserHandler_Success(t *testing.T) {
 	// Use the actual ID in the URL path so chi extracts the correct value
 	req := httptest.NewRequest("DELETE", "/settings/users/"+fmt.Sprintf("%d", id), nil)
 
-	r := buildAdminHTMLRouter(t, env, "DELETE", "/settings/users/{id}", handlers.HTMLDeleteUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "DELETE", "/settings/users/{id}", handlers.HTMLDeleteUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -873,7 +874,7 @@ func TestHTMLDeleteUserHandler_NotFound(t *testing.T) {
 	req := httptest.NewRequest("DELETE", "/settings/users/999", nil)
 	req = setURLParam(req, "id", "999")
 
-	r := buildAdminHTMLRouter(t, env, "DELETE", "/settings/users/{id}", handlers.HTMLDeleteUserHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "DELETE", "/settings/users/{id}", handlers.HTMLDeleteUserHandler(repository.NewUserRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -905,7 +906,7 @@ func TestHTMLCreateWishlistItemHandler_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/wishlist/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -955,7 +956,7 @@ func TestHTMLCreateWishlistItemHandler_MissingTitle(t *testing.T) {
 	req := httptest.NewRequest("POST", "/wishlist/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -977,7 +978,7 @@ func TestHTMLCreateWishlistItemHandler_NotAuthenticated(t *testing.T) {
 	req := httptest.NewRequest("POST", "/wishlist/create", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/create", handlers.HTMLCreateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -1013,7 +1014,7 @@ func TestHTMLUpdateWishlistItemHandler_Success(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -1058,7 +1059,7 @@ func TestHTMLUpdateWishlistItemHandler_NotFound(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", "999")
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)
@@ -1087,7 +1088,7 @@ func TestHTMLUpdateWishlistItemHandler_MissingTitle(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 
-	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(env.db.DB))
+	r := buildAdminHTMLRouter(t, env, "POST", "/wishlist/{id}/update", handlers.HTMLUpdateWishlistItemHandler(repository.NewWishlistRepository(env.db)))
 
 	cookie := loginAndGetCookie(t, env)
 	req.Header.Set("Cookie", cookie)

@@ -15,6 +15,7 @@ import (
 
 	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"github.com/Toph4er/family-library/internal/models"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
 )
 
@@ -276,7 +277,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLCreateReadingLogHandler creates a reading log entry via HTMX form POST.
-func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
+func HTMLCreateReadingLogHandler(db *sql.DB, readingLogRepo repository.ReadingLogRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseForm(); err != nil {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -390,10 +391,16 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			notesPtr = &notes
 		}
 
-		_, err = db.Exec(
-			"INSERT INTO reading_logs (book_id, start_page, end_page, total_pages, entire_book, read_at, reader_name, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			bookID, startPage, endPage, totalPages, entireBook, readAt, readerName, notesPtr,
-		)
+		_, err = readingLogRepo.Create(r.Context(), &models.ReadingLog{
+			BookID:     bookID,
+			StartPage:  startPage,
+			EndPage:    endPage,
+			TotalPages: totalPages,
+			EntireBook: entireBook,
+			ReadAt:     readAt,
+			ReaderName: readerName,
+			Notes:      notesPtr,
+		})
 		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create reading log entry")
 			return
@@ -405,7 +412,7 @@ func HTMLCreateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 }
 
 // HTMLDeleteReadingLogHandler deletes a reading log entry via HTMX DELETE.
-func HTMLDeleteReadingLogHandler(db *sql.DB) http.HandlerFunc {
+func HTMLDeleteReadingLogHandler(readingLogRepo repository.ReadingLogRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -416,17 +423,14 @@ func HTMLDeleteReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		result, err := db.Exec("DELETE FROM reading_logs WHERE id = ?", id)
-		if err != nil {
+		if err := readingLogRepo.Delete(r.Context(), id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
+				return
+			}
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to delete reading log entry")
-			return
-		}
-
-		rowsAffected, _ := result.RowsAffected()
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
 			return
 		}
 
@@ -622,7 +626,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 
 // HTMLUpdateReadingLogHandler updates a reading log entry via HTMX form PUT.
 // PUT /reading-logs/:id
-func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateReadingLogHandler(readingLogRepo repository.ReadingLogRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
@@ -697,85 +701,25 @@ func HTMLUpdateReadingLogHandler(db *sql.DB) http.HandlerFunc {
 			notesPtr = &notes
 		}
 
-		// Build update query dynamically
-		var setClauses []string
-		var args []interface{}
-
-		if startPage != nil || endPage != nil {
-			// Need to recalculate total_pages
-			var sp, ep *int
-			if startPage != nil {
-				sp = startPage
-			} else {
-				var existing int
-				err := db.QueryRow("SELECT start_page FROM reading_logs WHERE id = ?", id).Scan(&existing)
-				if err == nil {
-					sp = &existing
-				}
+		// Apply the update through the repository (total_pages recalculation
+		// and gap-filling from the existing row live there).
+		eb := entireBook
+		input := &models.UpdateReadingLogRequest{
+			StartPage:  startPage,
+			EndPage:    endPage,
+			EntireBook: &eb,
+			ReadAt:     &readAt,
+			ReaderName: &readerName,
+			Notes:      notesPtr,
+		}
+		if err := readingLogRepo.UpdatePartial(r.Context(), id, input); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
+				return
 			}
-			if endPage != nil {
-				ep = endPage
-			} else {
-				var existing int
-				err := db.QueryRow("SELECT end_page FROM reading_logs WHERE id = ?", id).Scan(&existing)
-				if err == nil {
-					ep = &existing
-				}
-			}
-			if sp != nil && ep != nil {
-				tot := *ep - *sp + 1
-				if tot < 0 {
-					tot = 0
-				}
-				setClauses = append(setClauses, "total_pages = ?")
-				args = append(args, tot)
-			}
-		}
-
-		if startPage != nil {
-			setClauses = append(setClauses, "start_page = ?")
-			args = append(args, *startPage)
-		}
-		if endPage != nil {
-			setClauses = append(setClauses, "end_page = ?")
-			args = append(args, *endPage)
-		}
-		if entireBook {
-			setClauses = append(setClauses, "entire_book = ?")
-			args = append(args, 1)
-		}
-		if readAt != "" {
-			setClauses = append(setClauses, "read_at = ?")
-			args = append(args, readAt)
-		}
-		setClauses = append(setClauses, "reader_name = ?")
-		args = append(args, readerName)
-		if notesPtr != nil {
-			setClauses = append(setClauses, "notes = ?")
-			args = append(args, *notesPtr)
-		}
-
-		if len(setClauses) == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-
-		setClause := strings.Join(setClauses, ", ")
-		args = append(args, id)
-		// #nosec G202 -- Column names are hardcoded constants, not user input
-		query := "UPDATE reading_logs SET " + setClause + " WHERE id = ?"
-		result, err := db.Exec(query, args...)
-		if err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update reading log entry")
-			return
-		}
-
-		rowsAffected, _ := result.RowsAffected()
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("Reading log entry not found")))
 			return
 		}
 

@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Toph4er/family-library/internal/handlers/pages"
+	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/theme"
 )
 
@@ -18,7 +20,7 @@ import (
 // On failure: returns an HTML error fragment.
 //
 // PUT /settings/update/:key
-func HTMLUpdateSettingHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateSettingHandler(settingsRepo repository.SettingsRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := chi.URLParam(r, "key")
 
@@ -39,24 +41,21 @@ func HTMLUpdateSettingHandler(db *sql.DB) http.HandlerFunc {
 
 		val := r.FormValue("value")
 
-		result, err := db.Exec(
-			"UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
-			val, key,
-		)
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update setting")
+		// Reject updates to keys that do not exist (the historical UPDATE-based
+		// handler reported 404 for unknown keys via rowsAffected == 0).
+		if _, err := settingsRepo.GetByKey(r.Context(), key); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Setting not found")))
+				return
+			}
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to read setting")
 			return
 		}
 
-		rowsAffected, err := result.RowsAffected()
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to verify update")
-			return
-		}
-		if rowsAffected == 0 {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(HTMLResponseMessageBody("Setting not found")))
+		if err := settingsRepo.Set(r.Context(), key, val); err != nil {
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update setting")
 			return
 		}
 
@@ -91,7 +90,7 @@ func ThemeCSSHandler() http.HandlerFunc {
 // setting.  Expects a JSON body {"field": "isbn", "visible": true}.
 //
 // POST /settings/guest-visibility/update
-func HTMLUpdateGuestVisibilityHandler(db *sql.DB) http.HandlerFunc {
+func HTMLUpdateGuestVisibilityHandler(settingsRepo repository.SettingsRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Field   string `json:"field"`
@@ -104,32 +103,7 @@ func HTMLUpdateGuestVisibilityHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Read current visibility blob
-		var blob string
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "default_guest_visibility").Scan(&blob); err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to read settings")
-			return
-		}
-
-		var visibility map[string]bool
-		if err := json.Unmarshal([]byte(blob), &visibility); err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to parse settings")
-			return
-		}
-
-		visibility[req.Field] = req.Visible
-
-		newBlob, err := json.Marshal(visibility)
-		if err != nil {
-			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to encode settings")
-			return
-		}
-
-		_, err = db.Exec(
-			"UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
-			string(newBlob), "default_guest_visibility",
-		)
-		if err != nil {
+		if err := settingsRepo.UpdateGuestVisibility(r.Context(), req.Field, req.Visible); err != nil {
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update settings")
 			return
 		}
