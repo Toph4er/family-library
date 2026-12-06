@@ -78,7 +78,7 @@ func HTMLUserFormHandler(db *sql.DB) http.HandlerFunc {
     </div>
     <form hx-` + (func() string {
 			if isEdit {
-				return `put="/settings/users/` + idStr + `"`
+				return `put="/settings/users/` + template.HTMLEscapeString(idStr) + `"`
 			}
 			return `post="/settings/users"`
 		})() + ` hx-target="#user-form-error" hx-swap="innerHTML">

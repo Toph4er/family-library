@@ -55,7 +55,7 @@ func HTMLFamilyMemberFormHandler(db *sqlx.DB) http.HandlerFunc {
 		buttonLabel := "Add"
 		if isEdit {
 			hxVerb = "put"
-			actionURL = "/settings/family-members/" + idStr
+			actionURL = "/settings/family-members/" + template.HTMLEscapeString(idStr)
 			titleLabel = "Edit"
 			buttonLabel = "Save"
 		}
