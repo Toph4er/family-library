@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -260,4 +261,13 @@ func SettingGuestVisibility(db *sql.DB) map[string]bool {
 		return nil
 	}
 	return vis
+}
+
+// RenderFragment executes the named template definition with data, writing
+// HTML with the shared production FuncMap. Single fragment-render path for
+// the HTMX row/modal handlers (D8) so wishlist rows, reading-log fragments,
+// and future partials cannot drift in escaping or func availability.
+func RenderFragment(w http.ResponseWriter, tmpl *template.Template, name string, data interface{}) error {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	return tmpl.ExecuteTemplate(w, name, data)
 }

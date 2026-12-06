@@ -279,7 +279,7 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 					authSvc.RequireAdmin(handlers.DeleteWishlistItemHandler(wishlistRepo)).ServeHTTP(w, r)
 				})
 				r.Post("/{id}/fulfill", func(w http.ResponseWriter, r *http.Request) {
-					authSvc.RequireAdmin(handlers.FulfillWishlistItemHandler(wishlistRepo)).ServeHTTP(w, r)
+					authSvc.RequireAdmin(handlers.FulfillWishlistItemHandler(wishlistRepo, cfg.Templates["wishlist"])).ServeHTTP(w, r)
 				})
 			})
 		})

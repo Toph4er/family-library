@@ -21,8 +21,9 @@ func NewWishlistRepository(db *sql.DB) WishlistRepository {
 	return &sqliteWishlistRepository{db: db}
 }
 
-// wishlistColumns is the shared column list for wishlist SELECTs.
-const wishlistColumns = `
+// WishlistColumns is the shared column list for wishlist SELECTs (exported
+// for the wishlist row-fragment renderer in handlers, D8).
+const WishlistColumns = `
 	id, title, author, isbn, reason, priority,
 	amazon_url, thriftbooks_url, other_urls,
 	cover_image_url, requested_by, requested_at,
@@ -49,7 +50,7 @@ func scanWishlistRows(rows *sql.Rows) ([]models.WishlistItem, error) {
 // List returns all wishlist items ordered by priority then title.
 func (r *sqliteWishlistRepository) List(ctx context.Context) ([]models.WishlistItem, error) {
 	rows, err := r.db.QueryContext(ctx,
-		"SELECT "+wishlistColumns+" FROM wishlist ORDER BY priority ASC, title ASC")
+		"SELECT "+WishlistColumns+" FROM wishlist ORDER BY priority ASC, title ASC")
 	if err != nil {
 		return nil, fmt.Errorf("list wishlist: %w", err)
 	}
@@ -75,7 +76,7 @@ func (r *sqliteWishlistRepository) Create(ctx context.Context, item *models.Wish
 // GetByID returns one wishlist item (sql.ErrNoRows when absent).
 func (r *sqliteWishlistRepository) GetByID(ctx context.Context, id int64) (*models.WishlistItem, error) {
 	item, err := db.ScanWishlistItem(r.db.QueryRowContext(ctx,
-		"SELECT "+wishlistColumns+" FROM wishlist WHERE id = ?", id))
+		"SELECT "+WishlistColumns+" FROM wishlist WHERE id = ?", id))
 	if err != nil {
 		return nil, fmt.Errorf("get wishlist item %d: %w", id, err)
 	}

@@ -1,10 +1,11 @@
 package tests
 
 import (
-	"encoding/json"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Toph4er/family-library/internal/handlers"
@@ -32,10 +33,10 @@ func TestDeleteWishlistItemHandler_Success(t *testing.T) {
 		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	var resp map[string]interface{}
-	json.NewDecoder(rec.Body).Decode(&resp)
-	if !resp["success"].(bool) {
-		t.Fatal("expected success=true")
+	// D8: delete now returns 200 with an empty body (HTMX delete-swap
+	// convention: hx-swap="outerHTML" removes the row element).
+	if body := rec.Body.String(); body != "" {
+		t.Fatalf("expected empty body for row-removal delete, got %q", body)
 	}
 
 	// Verify the item is actually deleted
@@ -89,7 +90,7 @@ func TestFulfillWishlistItemHandler_Success(t *testing.T) {
 	}
 	id, _ := result.LastInsertId()
 
-	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db), newTemplates(t)["wishlist"])
 	req := httptest.NewRequest("POST", "/wishlist/1/fulfill", nil)
 	req = setURLParam(req, "id", fmt.Sprintf("%d", id))
 	rec := httptest.NewRecorder()
@@ -100,21 +101,34 @@ func TestFulfillWishlistItemHandler_Success(t *testing.T) {
 		t.Fatalf("expected status 200, got %d: %s: %s", rec.Code, rec.Body.String(), rec.Body.String())
 	}
 
-	// FulfillWishlistItemHandler returns the raw item (no success/data wrapper)
-	var item map[string]interface{}
-	json.NewDecoder(rec.Body).Decode(&item)
-	if item["fulfilled"] != true {
-		t.Fatal("expected fulfilled=true")
+	// D8: fulfill returns the re-rendered row fragment (partials/wishlist-item)
+	// with the Fulfilled state, for hx-swap="outerHTML" row replacement.
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="wishlist-item-`) {
+		t.Fatalf("expected a wishlist-item row fragment, got: %s", body)
 	}
-	if item["fulfilled_at"] == nil {
-		t.Fatal("expected fulfilled_at to be set")
+	if !strings.Contains(body, "Fulfilled") {
+		t.Fatalf("expected Fulfilled state in fragment, got: %s", body)
+	}
+
+	// And the database row is actually fulfilled with a timestamp
+	var fulfilled bool
+	var fulfilledAt sql.NullString
+	if err := env.db.QueryRow("SELECT fulfilled, fulfilled_at FROM wishlist WHERE id = ?", id).Scan(&fulfilled, &fulfilledAt); err != nil {
+		t.Fatalf("failed to query: %v", err)
+	}
+	if !fulfilled {
+		t.Fatal("expected fulfilled=true in DB")
+	}
+	if !fulfilledAt.Valid {
+		t.Fatal("expected fulfilled_at to be set in DB")
 	}
 }
 
 func TestFulfillWishlistItemHandler_NotFound(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db), newTemplates(t)["wishlist"])
 	req := httptest.NewRequest("POST", "/wishlist/999/fulfill", nil)
 	req = setURLParam(req, "id", "999")
 	rec := httptest.NewRecorder()
@@ -129,7 +143,7 @@ func TestFulfillWishlistItemHandler_NotFound(t *testing.T) {
 func TestFulfillWishlistItemHandler_InvalidID(t *testing.T) {
 	env := setupTestEnv(t)
 
-	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db))
+	handler := handlers.FulfillWishlistItemHandler(repository.NewWishlistRepository(env.db), newTemplates(t)["wishlist"])
 	req := httptest.NewRequest("POST", "/wishlist/abc/fulfill", nil)
 	req = setURLParam(req, "id", "abc")
 	rec := httptest.NewRecorder()

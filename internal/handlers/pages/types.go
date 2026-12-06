@@ -190,7 +190,9 @@ type PageContext struct {
 // pageContext is an alias for backwards compatibility within the package.
 type pageContext = PageContext
 
-// wishlistColumns lists the columns to SELECT for wishlist items.
+// wishlistColumns is the repository's shared wishlist column list (D7/D8:
+// one definition; pages cannot import repository, so the form page keeps its
+// own SELECT below using the same column order).
 const wishlistColumns = `
 	id, title, author, isbn, reason, priority,
 	amazon_url, thriftbooks_url, other_urls,

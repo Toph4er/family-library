@@ -110,9 +110,9 @@
         {{range $field := guestVisibilityFields}}
         <label class="flex items-center gap-3 py-2 px-2 rounded-lg hover:bg-background/50 cursor-pointer">
           <input type="checkbox"
-            class="w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20"
+            class="guest-visibility-toggle w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20"
             {{if index $.DefaultGuestVisibility $field}}checked{{end}}
-            data-guest-field="{{ $field }}" class="guest-visibility-toggle">
+            data-guest-field="{{ $field }}">
           <span class="text-sm text-text">{{humanizeKey $field}}</span>
         </label>
         {{end}}
@@ -259,13 +259,6 @@
 
 </div>
 {{end}}
-
-<style>
-.add-user-btn:hover,
-.add-family-member-btn:hover {
-  background-color: var(--color-text-light);
-}
-</style>
 
 {{define "scripts"}}
 <script nonce="{{ .Nonce }}">

@@ -3,70 +3,90 @@ package handlers
 import (
 	"database/sql"
 	"errors"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/Toph4er/family-library/internal/auth"
 	"github.com/Toph4er/family-library/internal/models"
 	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
+	"github.com/Toph4er/family-library/internal/webtpl"
 
 	"github.com/go-chi/chi/v5"
 )
 
 // DeleteWishlistItemHandler removes a wishlist item.
+// HTMX delete-swap convention (D8, documented in pages/wishlist.go): return
+// 200 with an empty body so hx-swap="outerHTML" removes the row element.
 func DeleteWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			JSONError(w, r, http.StatusBadRequest, "invalid wishlist item ID")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "invalid wishlist item ID")
 			return
 		}
 
 		if err := wishlistRepo.Delete(r.Context(), id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				JSONError(w, r, http.StatusNotFound, "wishlist item not found")
+				HTMLResponseMessage(w, r, http.StatusNotFound, "wishlist item not found")
 				return
 			}
-			JSONError(w, r, http.StatusInternalServerError, "database error")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "database error")
 			return
 		}
 
-		JSONSuccess(w, map[string]interface{}{
-			"message": "wishlist item deleted",
-		})
+		HTMLResponseDeleted(w)
 	}
 }
 
 // FulfillWishlistItemHandler marks a wishlist item as fulfilled.
-func FulfillWishlistItemHandler(wishlistRepo repository.WishlistRepository) http.HandlerFunc {
+// D8: returns the re-rendered row fragment (partials/wishlist-item) so the
+// button's hx-target="#wishlist-item-{id}" hx-swap="outerHTML" swaps in the
+// Fulfilled state without a page reload. The fragment partial is rendered
+// with the production FuncMap via webtpl (lazy-loaded, like the modal
+// fragments in fragments.go).
+func FulfillWishlistItemHandler(wishlistRepo repository.WishlistRepository, rowTmpl *template.Template) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		idStr := chi.URLParam(r, "id")
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			JSONError(w, r, http.StatusBadRequest, "invalid wishlist item ID")
+			HTMLResponseMessage(w, r, http.StatusBadRequest, "invalid wishlist item ID")
 			return
 		}
 
 		if err := wishlistRepo.Fulfill(r.Context(), id); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				JSONError(w, r, http.StatusNotFound, "wishlist item not found")
+				HTMLResponseMessage(w, r, http.StatusNotFound, "wishlist item not found")
 				return
 			}
-			JSONError(w, r, http.StatusInternalServerError, "database error")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "database error")
 			return
 		}
 
-		// Return the updated item
 		item, err := wishlistRepo.GetByID(r.Context(), id)
 		if err != nil {
-			JSONError(w, r, http.StatusInternalServerError, "database error")
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "database error")
 			return
 		}
+		item.IsAdmin = !authUserIsGuest(r)
 
-		JSONResponse(w, http.StatusOK, item)
+		if rowTmpl == nil {
+			HTMLResponseMessage(w, r, http.StatusInternalServerError, "wishlist row template unavailable")
+			return
+		}
+		if err := webtpl.RenderFragment(w, rowTmpl, "partials/wishlist-item", item); err != nil {
+			HTMLServerError(w, r)
+		}
 	}
+}
+
+// authUserIsGuest reports whether the request's context user is a guest.
+func authUserIsGuest(r *http.Request) bool {
+	u := auth.GetUserFromContext(r)
+	return u != nil && u.IsGuest
 }
 
 // HTMLCreateWishlistItemHandler creates a wishlist item from form-encoded data.
