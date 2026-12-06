@@ -313,3 +313,55 @@ func TestOLRequestWithRetry_429WithoutRetryAfter(t *testing.T) {
 		t.Errorf("expected 2 calls, got %d", callCount)
 	}
 }
+
+// TestOLRequestWithRetry_NoTerminalBackoff pins E5: after all attempts have
+// failed, the failure is returned promptly - the old code slept
+// exponentialBackoff(maxRetries, 500ms, 5s) (up to 5s) on the request
+// goroutine AFTER the outcome was already decided.
+func TestOLRequestWithRetry_NoTerminalBackoff(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	start := time.Now()
+	_, status, err := olRequestWithRetry(context.Background(), server.URL, 2)
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("expected an error after exhausting retries")
+	}
+	if status != http.StatusInternalServerError {
+		t.Errorf("expected status 500, got %d", status)
+	}
+	// 3 attempts against a fast local server: the call must not linger in
+	// any terminal sleep. 2s is generous headroom over the ~ms actual.
+	if elapsed > 2*time.Second {
+		t.Errorf("terminal failure slept for %v - E5 removed the post-failure backoff", elapsed)
+	}
+}
+
+// TestWaitOLRateLimit_FailFastBeyondDeadline pins E5: when the limiter's
+// required wait would outlive the request deadline, the wait fails fast
+// instead of queueing.
+func TestWaitOLRateLimit_FailFastBeyondDeadline(t *testing.T) {
+	// Exhaust the shared limiter's burst so a wait is required.
+	for olRateLimiter.Allow() {
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	err := waitOLRateLimit(ctx)
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Skip("limiter had a token available; cannot exercise the fail-fast path")
+	}
+	// OL rate is 2 req/s => required wait ~500ms; the deadline is 10ms.
+	// Fail-fast means we return near-instantly instead of waiting ~490ms.
+	if elapsed > 100*time.Millisecond {
+		t.Errorf("waited %v despite a 10ms deadline - expected fail-fast, err=%v", elapsed, err)
+	}
+}

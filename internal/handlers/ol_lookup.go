@@ -180,11 +180,14 @@ func bookFromLookupResponse(resp map[string]interface{}) *models.Book {
 	return book
 }
 
-// cachedFetchFromOpenLibrary checks the SQLite cache first, then fetches from Open Library.
-func cachedFetchFromOpenLibrary(db *sql.DB, isbn string, force bool) (*models.Book, string, error) {
+// cachedFetchFromOpenLibrary checks the SQLite cache first, then fetches from
+// Open Library. All DB and HTTP work runs on ctx (E1/E5) — the caller passes
+// the request context so an abandoned lookup stops instead of continuing to
+// hammer the pool and the OL API.
+func cachedFetchFromOpenLibrary(ctx context.Context, db *sql.DB, isbn string, force bool) (*models.Book, string, error) {
 	if !force {
 		var cachedData, cachedAt string
-		err := db.QueryRow("SELECT data, fetched_at FROM isbn_cache WHERE isbn = ?", isbn).Scan(&cachedData, &cachedAt)
+		err := db.QueryRowContext(ctx, "SELECT data, fetched_at FROM isbn_cache WHERE isbn = ?", isbn).Scan(&cachedData, &cachedAt)
 		if err == nil {
 			if t, parseErr := time.Parse(time.RFC3339, cachedAt); parseErr == nil && time.Since(t) < olConfig.CacheTTL {
 				var resp map[string]interface{}
@@ -199,19 +202,21 @@ func cachedFetchFromOpenLibrary(db *sql.DB, isbn string, force bool) (*models.Bo
 		}
 	}
 
-	book, coverSource, err := fetchFromOpenLibrary(isbn)
+	book, coverSource, err := fetchFromOpenLibrary(ctx, isbn)
 	if err != nil || book == nil {
 		return book, coverSource, err
 	}
 
 	resp := buildLookupResponse(book, coverSource)
 	dataJSON, _ := json.Marshal(resp)
-	_, _ = db.Exec(
+	_, _ = db.ExecContext(
+		ctx,
 		`INSERT OR REPLACE INTO isbn_cache (isbn, data, fetched_at) VALUES (?, ?, ?)`,
 		isbn, string(dataJSON), time.Now().UTC().Format(time.RFC3339),
 	)
 	cacheHours := int(olConfig.CacheTTL.Hours())
-	_, _ = db.Exec(
+	_, _ = db.ExecContext(
+		ctx,
 		`DELETE FROM isbn_cache WHERE datetime(fetched_at) < datetime('now', '-' || ? || ' hours')`,
 		cacheHours,
 	)
@@ -225,8 +230,33 @@ var apiHTTPClient = &http.Client{Timeout: olConfig.HTTPTimeout}
 // olRateLimiter caps outgoing Open Library requests at 2 req/s (burst of 1).
 var olRateLimiter = rate.NewLimiter(rate.Every(time.Second/time.Duration(olConfig.RateLimitPerSec)), 1)
 
+// waitOLRateLimit blocks until the shared 2 req/s OL limiter grants a token,
+// respecting ctx cancellation. Fail-fast (E5): when the request carries a
+// deadline and the required wait would outlive it, the reservation is
+// cancelled immediately instead of queueing for a token the request will
+// never get to use.
 func waitOLRateLimit(ctx context.Context) error {
-	return olRateLimiter.Wait(ctx)
+	res := olRateLimiter.Reserve()
+	if !res.OK() {
+		return fmt.Errorf("open library rate limiter: no tokens available")
+	}
+	delay := res.Delay()
+	if delay <= 0 {
+		return nil
+	}
+	if dl, ok := ctx.Deadline(); ok && delay > time.Until(dl) {
+		res.Cancel()
+		return fmt.Errorf("rate limiter wait %v exceeds request deadline: %w", delay, context.DeadlineExceeded)
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		res.Cancel()
+		return ctx.Err()
+	}
 }
 
 // olRequestWithRetry performs an HTTP GET with rate limiting and exponential backoff retry.
@@ -280,12 +310,11 @@ func olRequestWithRetry(ctx context.Context, url string, maxRetries int) ([]byte
 		lastErr = fmt.Errorf("open library returned status %d", resp.StatusCode)
 	}
 
-	if lastStatus != http.StatusOK {
-		backoff := exponentialBackoff(maxRetries, 500*time.Millisecond, 5*time.Second)
-		slog.Info("Open Library retry backoff before final failure", "url", url, "backoff", backoff.String())
-		_ = sleepCtx(context.Background(), backoff)
-	}
-
+	// No terminal backoff (E5): previously, after every attempt had already
+	// failed, the request goroutine slept exponentialBackoff(maxRetries,
+	// 500ms, 5s) — up to 5 seconds of pure latency added to a response the
+	// caller had already lost. Retries keep their inter-attempt pacing via
+	// the rate limiter; the failure is returned immediately.
 	if lastErr == nil {
 		lastErr = fmt.Errorf("open library request failed after %d attempts", maxRetries+1)
 	}
@@ -334,9 +363,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 var yearRe = regexp.MustCompile(`^(\d{4})`)
 
 // fetchFromOpenLibrary fetches book metadata from the Open Library API.
-func fetchFromOpenLibrary(isbn string) (*models.Book, string, error) {
+func fetchFromOpenLibrary(ctx context.Context, isbn string) (*models.Book, string, error) {
 	u := fmt.Sprintf("%s/isbn/%s.json", olConfig.BaseURL, url.PathEscape(isbn))
-	body, statusCode, err := olRequestWithRetry(context.Background(), u, 2)
+	body, statusCode, err := olRequestWithRetry(ctx, u, 2)
 	if err != nil {
 		return nil, "", fmt.Errorf("open library request failed after retries: %w", err)
 	}
@@ -360,7 +389,7 @@ func fetchFromOpenLibrary(isbn string) (*models.Book, string, error) {
 	}
 
 	if authorsRaw, ok := olResp["authors"].([]interface{}); ok && len(authorsRaw) > 0 {
-		authors := resolveOpenLibraryAuthorKeys(authorsRaw)
+		authors := resolveOpenLibraryAuthorKeys(ctx, authorsRaw)
 		if len(authors) > 0 {
 			authorsJSON, _ := json.Marshal(authors)
 			s := string(authorsJSON)
@@ -430,7 +459,7 @@ func fetchFromOpenLibrary(isbn string) (*models.Book, string, error) {
 	book.SubjectTimes = extractStringSlice("subject_times")
 
 	if illustratorsRaw, ok := olResp["illustrators"].([]interface{}); ok && len(illustratorsRaw) > 0 {
-		illustrators := resolveOpenLibraryAuthorKeys(illustratorsRaw)
+		illustrators := resolveOpenLibraryAuthorKeys(ctx, illustratorsRaw)
 		if len(illustrators) > 0 {
 			illustratorsJSON, _ := json.Marshal(illustrators)
 			s := string(illustratorsJSON)
@@ -511,7 +540,7 @@ func fetchFromOpenLibrary(isbn string) (*models.Book, string, error) {
 }
 
 // resolveOpenLibraryAuthorKeys resolves author entries from the Open Library API.
-func resolveOpenLibraryAuthorKeys(raw []interface{}) []string {
+func resolveOpenLibraryAuthorKeys(ctx context.Context, raw []interface{}) []string {
 	var named []string
 	var keysToResolve []string
 
@@ -537,7 +566,7 @@ func resolveOpenLibraryAuthorKeys(raw []interface{}) []string {
 					<-sem
 					wg.Done()
 				}()
-				if name := fetchOpenLibraryAuthorName(k); name != "" {
+				if name := fetchOpenLibraryAuthorName(ctx, k); name != "" {
 					results <- name
 				} else {
 					slog.Warn("failed to resolve Open Library author key", "key", k)
@@ -555,9 +584,9 @@ func resolveOpenLibraryAuthorKeys(raw []interface{}) []string {
 }
 
 // fetchOpenLibraryAuthorName fetches the name of a single author by their OL key.
-func fetchOpenLibraryAuthorName(key string) string {
+func fetchOpenLibraryAuthorName(ctx context.Context, key string) string {
 	u := fmt.Sprintf("%s%s.json", olConfig.BaseURL, key)
-	body, statusCode, err := olRequestWithRetry(context.Background(), u, 2)
+	body, statusCode, err := olRequestWithRetry(ctx, u, 2)
 	if err != nil {
 		slog.Warn("Open Library author request failed after retries", "key", key, "error", err)
 		return ""

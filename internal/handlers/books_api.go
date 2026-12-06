@@ -28,7 +28,7 @@ func LookupISBNHandler(db *sql.DB) http.HandlerFunc {
 		}
 		force := r.URL.Query().Get("force") == "true"
 
-		book, coverSource, apiErr := cachedFetchFromOpenLibrary(db, isbn, force)
+		book, coverSource, apiErr := cachedFetchFromOpenLibrary(r.Context(), db, isbn, force)
 		if apiErr != nil {
 			slog.Error("Open Library lookup failed", "isbn", isbn, "error", apiErr)
 			JSONError(w, r, http.StatusBadGateway, fmt.Sprintf("book lookup unavailable: %v", apiErr))
