@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -46,58 +45,45 @@ func HTMLBookSelectorHandler(db *sql.DB) http.HandlerFunc {
 		}
 		defer rows.Close()
 
-		var bookOptions string
-		hasBooks := false
+		var books []readingLogBookOption
 		for rows.Next() {
 			var id int64
 			var title string
 			if err := rows.Scan(&id, &title); err != nil {
 				continue
 			}
-			hasBooks = true
-			// CSP-safe (v1.0.5): no hx-on:click. The base.html delegated click
-			// handler binds [data-book-id] items in #book-list to openLogForm().
-			bookOptions += fmt.Sprintf(`<a href="#" class="block px-4 py-3 rounded-lg hover:bg-background/50 transition-colors text-sm text-text no-underline" data-book-id="%d">%s</a>`, id, template.HTMLEscapeString(title))
+			books = append(books, readingLogBookOption{ID: id, Title: title})
 		}
 
-		if !hasBooks {
-			if q != "" {
-				bookOptions = `<p class="text-text-light/60 text-sm text-center py-4">No books found matching "<span class="font-medium text-text-light">` + template.HTMLEscapeString(q) + `</span>".</p>`
-			} else {
-				bookOptions = `<p class="text-text-light/60 text-sm text-center py-4">No books in the library yet.</p>`
-			}
-		}
-
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		data := readingLogSelectorData{Books: books, Query: q}
+		name := "partials/reading-log-selector"
 		if q != "" {
 			// Search from within the modal: HTMX swaps this into #book-list
-			// (innerHTML), so return only the book-list items — not the full
+			// (innerHTML), so return only the book-list items - not the full
 			// modal, which would nest a duplicate modal inside the book list.
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(bookOptions))
-			return
+			// CSP-safe (v1.0.5): no hx-on:click. The base.html delegated click
+			// handler binds [data-book-id] items in #book-list to openLogForm().
+			name = "partials/reading-log-book-list"
 		}
-
-		// Initial load: return the full modal.
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(`
-<div id="modal-backdrop" class="modal-backdrop">
-  <div class="modal-content modal-md p-6" role="dialog" aria-modal="true">
-    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: var(--color-secondary);">
-      <h2 class="text-xl font-heading font-semibold text-primary">Select a Book</h2>
-      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
-    </div>
-    <input type="text" id="modal-book-search-input" name="q" placeholder="Search books..."
-           class="w-full px-4 py-2 rounded-lg border bg-surface mb-4"
-           hx-get="/reading-logs/book-selector"
-           hx-trigger="input changed delay:300ms"
-           hx-target="#book-list"
-           hx-swap="innerHTML" />
-    <div id="book-list" class="max-h-96 overflow-y-auto space-y-2">
-      ` + bookOptions +
-			`</div>
-  </div>
-</div>`))
+		if err := fragmentTemplate("reading-log-selector").ExecuteTemplate(w, name, data); err != nil {
+			HTMLServerError(w, r)
+		}
 	}
+}
+
+// readingLogBookOption is one entry of the selector book list.
+type readingLogBookOption struct {
+	ID    int64
+	Title string
+}
+
+// readingLogSelectorData feeds the book-selector modal partial. When Books is
+// empty, the template shows the empty-state message (the Query value selects
+// the search-empty vs library-empty wording).
+type readingLogSelectorData struct {
+	Books []readingLogBookOption
+	Query string
 }
 
 // HTMLReadingLogFormHandler returns a modal HTML fragment for adding/editing a reading log entry.
@@ -120,10 +106,8 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Load book title, page count, and source
-		var bookTitle string
-		var pageCount *int
-		var bookSource string
-		err = db.QueryRow("SELECT title, page_count, COALESCE(source, 'collection') FROM books WHERE id = ?", bookID).Scan(&bookTitle, &pageCount, &bookSource)
+		var book models.Book
+		err = db.QueryRow("SELECT id, title, page_count, COALESCE(source, 'collection') FROM books WHERE id = ?", bookID).Scan(&book.ID, &book.Title, &book.PageCount, &book.Source)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -134,146 +118,86 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		// Determine initial mode: external if book source is 'external'
-		isExternal := bookSource == "external"
+		isExternal := book.Source == "external"
 
-		// Load family members for reader dropdown
-		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
+		readers, err := loadReadingLogReaders(db)
 		if err != nil {
 			HTMLServerError(w, r)
 			return
 		}
-		defer fmRows.Close()
-
-		var fmOptions string
-		for fmRows.Next() {
-			var id int64
-			var name, relation string
-			if err := fmRows.Scan(&id, &name, &relation); err == nil {
-				fmOptions += fmt.Sprintf(`<option value="%s">%s (%s)</option>`, template.HTMLEscapeString(name), template.HTMLEscapeString(name), template.HTMLEscapeString(relation))
-			}
-		}
 
 		// Load user timezone for the datetime-local default
-		var userTZ string
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "user_timezone").Scan(&userTZ); err != nil {
-			userTZ = "America/New_York"
-		}
-		if userTZ == "" {
-			userTZ = "America/New_York"
-		}
-		tz, tzErr := time.LoadLocation(userTZ)
-		if tzErr != nil {
-			tz = time.Local
+		tz := loadReadingLogTZ(db)
+
+		maxPage := 0
+		endPagePlaceholder := ""
+		if book.PageCount != nil && *book.PageCount > 0 {
+			maxPage = *book.PageCount
+			endPagePlaceholder = strconv.Itoa(*book.PageCount)
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-
-		maxPage := ""
-		endPagePlaceholder := ""
-		if pageCount != nil && *pageCount > 0 {
-			maxPage = fmt.Sprintf(" max=\"%d\"", *pageCount)
-			endPagePlaceholder = strconv.Itoa(*pageCount)
+		if err := fragmentTemplate("reading-log-form").ExecuteTemplate(w, "partials/reading-log-form", readingLogFormData{
+			BookID:             bookIDStr,
+			BookTitle:          book.Title,
+			IsExternal:         isExternal,
+			MaxPage:            maxPage,
+			EndPagePlaceholder: endPagePlaceholder,
+			Readers:            readers,
+			ReadAtValue:        time.Now().In(tz).Format("2006-01-02T15:04"),
+		}); err != nil {
+			HTMLServerError(w, r)
 		}
-
-		// #nosec G705 -- All interpolated values are escaped via template.HTMLEscapeString()
-		_, _ = w.Write([]byte(`
-<div id="modal-backdrop" class="modal-backdrop">
-  <div class="modal-content modal-md p-6" role="dialog" aria-modal="true">
-    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: rgba(139, 69, 19, 0.1);">
-      <h2 class="text-xl font-heading font-semibold text-primary">Log Reading</h2>
-      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
-    </div>
-    <p class="text-sm text-text-light mb-4">Book: <strong class="text-text">` + template.HTMLEscapeString(bookTitle) + `</strong></p>
-    <form hx-post="/reading-logs" hx-target="#modal-target" hx-swap="outerHTML">
-      <input type="hidden" name="book_id" value="` + bookIDStr + `" id="rl-book-id">
-      <div class="space-y-4">
-        <div>
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" id="rl-external-toggle" name="is_external" value="true" class="w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20" ` + func() string {
-			if isExternal {
-				return "checked"
-			} else {
-				return ""
-			}
-		}() + `>
-            <span class="text-sm text-text">Not in collection? Add as external book</span>
-          </label>
-        </div>
-        <div id="rl-page-fields" class="grid grid-cols-2 gap-3" style="display:` + func() string {
-			if isExternal {
-				return "none"
-			} else {
-				return ""
-			}
-		}() + `;">
-          <div>
-            <label for="rl-start-page" class="block text-sm font-medium text-text mb-1">Start Page</label>
-            <input type="number" id="rl-start-page" name="start_page" min="1"` + maxPage + ` class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="1">
-          </div>
-          <div>
-            <label for="rl-end-page" class="block text-sm font-medium text-text mb-1">End Page</label>
-            <input type="number" id="rl-end-page" name="end_page" min="1"` + maxPage + ` class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="` + endPagePlaceholder + `">
-          </div>
-        </div>
-        <div id="rl-collection-fields" style="display:` + func() string {
-			if isExternal {
-				return "none"
-			} else {
-				return ""
-			}
-		}() + `;">
-          <div>
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" name="entire_book" value="true" class="w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20" data-hide-when-checked="#rl-page-fields">
-              <span class="text-sm text-text">Read entire book</span>
-            </label>
-          </div>
-          <div>
-            <label for="rl-reader" class="block text-sm font-medium text-text mb-1">Reader <span class="text-error">*</span></label>
-            <select id="rl-reader" name="reader_name" required class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);">
-              <option value="">Select reader...</option>` + fmOptions + `
-              <option value="other">Other (type manually)</option>
-            </select>
-            <input type="text" id="rl-reader-other" name="reader_name_manual" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm mt-2 hidden" style="border-color: var(--color-secondary);" placeholder="Enter reader name">
-          </div>
-        </div>
-        <div id="rl-external-fields" style="display:` + func() string {
-			if isExternal {
-				return ""
-			} else {
-				return "none"
-			}
-		}() + `;">
-          <div>
-            <label for="rl-external-title" class="block text-sm font-medium text-text mb-1">Title <span class="text-error">*</span></label>
-            <input type="text" id="rl-external-title" name="external_title" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="Book title">
-          </div>
-          <div>
-            <label for="rl-external-author" class="block text-sm font-medium text-text mb-1">Author</label>
-            <input type="text" id="rl-external-author" name="external_author" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="Author name">
-          </div>
-          <div>
-            <label for="rl-external-location" class="block text-sm font-medium text-text mb-1">Location</label>
-            <input type="text" id="rl-external-location" name="external_location" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="e.g., Pikeville Library, Barnes &amp; Noble">
-          </div>
-        </div>
-        <div>
-          <label for="rl-read-at" class="block text-sm font-medium text-text mb-1">Date &amp; Time</label>
-          <input type="datetime-local" id="rl-read-at" name="read_at" value="` + time.Now().In(tz).Format("2006-01-02T15:04") + `" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);">
-        </div>
-        <div>
-          <label for="rl-notes" class="block text-sm font-medium text-text mb-1">Notes</label>
-          <textarea id="rl-notes" name="notes" rows="2" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="Optional notes about this reading session..."></textarea>
-        </div>
-      </div>
-      <div class="flex justify-end gap-3 mt-6">
-        <button type="button" data-modal-close class="px-4 py-2 rounded-lg border text-text-light hover:text-text transition-colors no-underline" style="border-color: var(--color-secondary);">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-lg font-medium text-white" style="background-color: var(--color-primary);">Log Reading</button>
-      </div>
-    </form>
-  </div>
-</div>`))
 	}
+}
+
+// readerOption is one entry of the reader dropdown.
+type readerOption struct {
+	Name     string
+	Relation string
+}
+
+// loadReadingLogReaders loads the family-member options for the reader dropdown.
+func loadReadingLogReaders(db *sql.DB) ([]readerOption, error) {
+	fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
+	if err != nil {
+		return nil, err
+	}
+	defer fmRows.Close()
+
+	var readers []readerOption
+	for fmRows.Next() {
+		var id int64
+		var name, relation string
+		if err := fmRows.Scan(&id, &name, &relation); err == nil {
+			readers = append(readers, readerOption{Name: name, Relation: relation})
+		}
+	}
+	return readers, fmRows.Err()
+}
+
+// loadReadingLogTZ loads the configured user timezone (defaults to America/New_York).
+func loadReadingLogTZ(db *sql.DB) *time.Location {
+	var userTZ string
+	if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "user_timezone").Scan(&userTZ); err != nil || userTZ == "" {
+		userTZ = "America/New_York"
+	}
+	tz, tzErr := time.LoadLocation(userTZ)
+	if tzErr != nil {
+		return time.Local
+	}
+	return tz
+}
+
+// readingLogFormData feeds the new reading-log modal partial.
+type readingLogFormData struct {
+	BookID             string
+	BookTitle          string
+	IsExternal         bool
+	MaxPage            int
+	EndPagePlaceholder string
+	Readers            []readerOption
+	ReadAtValue        string
 }
 
 // HTMLCreateReadingLogHandler creates a reading log entry via HTMX form POST.
@@ -470,39 +394,13 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		}
 		rl.EntireBook = entireBook != 0
 
-		// Load family members for reader dropdown
-		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
+		readers, err := loadReadingLogReaders(db)
 		if err != nil {
 			HTMLServerError(w, r)
 			return
 		}
-		defer fmRows.Close()
 
-		var fmOptions string
-		for fmRows.Next() {
-			var fmID int64
-			var name, relation string
-			if err := fmRows.Scan(&fmID, &name, &relation); err == nil {
-				selected := ""
-				if name == rl.ReaderName {
-					selected = " selected"
-				}
-				fmOptions += fmt.Sprintf(`<option value="%s"%s>%s (%s)</option>`, template.HTMLEscapeString(name), selected, template.HTMLEscapeString(name), template.HTMLEscapeString(relation))
-			}
-		}
-
-		// Load user timezone for the datetime-local default
-		var userTZ string
-		if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", "user_timezone").Scan(&userTZ); err != nil {
-			userTZ = "America/New_York"
-		}
-		if userTZ == "" {
-			userTZ = "America/New_York"
-		}
-		tz, tzErr := time.LoadLocation(userTZ)
-		if tzErr != nil {
-			tz = time.Local
-		}
+		tz := loadReadingLogTZ(db)
 
 		// Convert stored UTC time to user's local time for the datetime-local input
 		localReadAt := ""
@@ -522,106 +420,81 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 			endPageVal = strconv.Itoa(*rl.EndPage)
 		}
 
-		maxPage := ""
 		endPagePlaceholder := ""
 		if rl.TotalPages > 0 {
 			endPagePlaceholder = strconv.Itoa(rl.TotalPages)
 		}
 
 		// Check if there's a page_count on the book for max validation
+		maxPage := 0
 		var pageCount *int
 		_ = db.QueryRow("SELECT page_count FROM books WHERE id = ?", rl.BookID).Scan(&pageCount)
 		if pageCount != nil && *pageCount > 0 {
-			maxPage = fmt.Sprintf(" max=\"%d\"", *pageCount)
+			maxPage = *pageCount
 			if endPagePlaceholder == "" {
 				endPagePlaceholder = strconv.Itoa(*pageCount)
 			}
 		}
 
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// Re-selection: family-member names map to the matching option; a name
+		// that is neither a family member nor "other" is a free-form (manual)
+		// name, so it is surfaced in the manual input.
+		manualReader := ""
+		otherSelected := rl.ReaderName == "other"
+		selectedReader := rl.ReaderName
+		matched := otherSelected
+		for _, rd := range readers {
+			if rd.Name == rl.ReaderName {
+				matched = true
+				break
+			}
+		}
+		if !matched && !otherSelected {
+			manualReader = rl.ReaderName
+			selectedReader = ""
+		}
 
-		// #nosec G705 -- All interpolated values are escaped via template.HTMLEscapeString()
-		_, _ = w.Write([]byte(`
-<div id="modal-backdrop" class="modal-backdrop">
-  <div class="modal-content modal-md p-6" role="dialog" aria-modal="true">
-    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: rgba(139, 69, 19, 0.1);">
-      <h2 class="text-xl font-heading font-semibold text-primary">Edit Reading Log</h2>
-      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
-    </div>
-    <p class="text-sm text-text-light mb-4">Book: <strong class="text-text">` + template.HTMLEscapeString(rl.BookTitle) + `</strong></p>
-    <form hx-put="/reading-logs/` + fmt.Sprintf("%d", id) + `" hx-target="#modal-target" hx-swap="outerHTML">
-      <div class="space-y-4">
-        <div id="page-fields" class="grid grid-cols-2 gap-3"` + func() string {
-			if rl.EntireBook {
-				return ` style="display:none"`
-			} else {
-				return ""
-			}
-		}() + `>
-          <div>
-            <label for="rl-start-page" class="block text-sm font-medium text-text mb-1">Start Page</label>
-            <input type="number" id="rl-start-page" name="start_page" min="1"` + maxPage + ` class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="1" value="` + template.HTMLEscapeString(startPageVal) + `">
-          </div>
-          <div>
-            <label for="rl-end-page" class="block text-sm font-medium text-text mb-1">End Page</label>
-            <input type="number" id="rl-end-page" name="end_page" min="1"` + maxPage + ` class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="` + template.HTMLEscapeString(endPagePlaceholder) + `" value="` + template.HTMLEscapeString(endPageVal) + `">
-          </div>
-        </div>
-        <div>
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" name="entire_book" value="true" class="w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20" data-hide-when-checked="#page-fields"` + func() string {
-			if rl.EntireBook {
-				return ` checked`
-			} else {
-				return ""
-			}
-		}() + `>
-            <span class="text-sm text-text">Read entire book</span>
-          </label>
-        </div>
-        <div>
-          <label for="rl-read-at" class="block text-sm font-medium text-text mb-1">Date &amp; Time</label>
-          <input type="datetime-local" id="rl-read-at" name="read_at" value="` + template.HTMLEscapeString(localReadAt) + `" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);">
-        </div>
-        <div>
-          <label for="rl-reader" class="block text-sm font-medium text-text mb-1">Reader <span class="text-error">*</span></label>
-          <select id="rl-reader" name="reader_name" required class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);">
-            <option value="">Select reader...</option>` + fmOptions + `
-            <option value="other"` + func() string {
-			if rl.ReaderName == "other" {
-				return " selected"
-			} else {
-				return ""
-			}
-		}() + `>Other (type manually)</option>
-          </select>
-          <input type="text" id="rl-reader-other" name="reader_name_manual" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm mt-2 hidden" style="border-color: var(--color-secondary);" placeholder="Enter reader name" value="` + func() string {
-			if rl.ReaderName == "other" && rl.Notes != nil {
-				return template.HTMLEscapeString(*rl.Notes)
-			} else {
-				return ""
-			}
-		}() + `">
-        </div>
-        <div>
-          <label for="rl-notes" class="block text-sm font-medium text-text mb-1">Notes</label>
-          <textarea id="rl-notes" name="notes" rows="2" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="Optional notes about this reading session...">` + func() string {
-			if rl.Notes != nil {
-				return template.HTMLEscapeString(*rl.Notes)
-			} else {
-				return ""
-			}
-		}() + `</textarea>
-        </div>
-      </div>
-      <div class="flex justify-end gap-3 mt-6">
-        <button type="button" data-modal-close class="px-4 py-2 rounded-lg border text-text-light hover:text-text transition-colors no-underline" style="border-color: var(--color-secondary);">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-lg font-medium text-white" style="background-color: var(--color-primary);">Save Changes</button>
-      </div>
-    </form>
-  </div>
-</div>`))
+		notes := ""
+		if rl.Notes != nil {
+			notes = *rl.Notes
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := fragmentTemplate("reading-log-edit-form").ExecuteTemplate(w, "partials/reading-log-edit-form", readingLogEditFormData{
+			LogID:               id,
+			BookTitle:           rl.BookTitle,
+			StartPage:           startPageVal,
+			EndPage:             endPageVal,
+			EndPagePlaceholder:  endPagePlaceholder,
+			MaxPage:             maxPage,
+			EntireBook:          rl.EntireBook,
+			ReadAtValue:         localReadAt,
+			Readers:             readers,
+			SelectedReader:      selectedReader,
+			OtherReaderSelected: otherSelected,
+			ManualReaderName:    manualReader,
+			Notes:               notes,
+		}); err != nil {
+			HTMLServerError(w, r)
+		}
 	}
+}
+
+// readingLogEditFormData feeds the edit reading-log modal partial.
+type readingLogEditFormData struct {
+	LogID               int64
+	BookTitle           string
+	StartPage           string
+	EndPage             string
+	EndPagePlaceholder  string
+	MaxPage             int
+	EntireBook          bool
+	ReadAtValue         string
+	Readers             []readerOption
+	SelectedReader      string
+	OtherReaderSelected bool
+	ManualReaderName    string
+	Notes               string
 }
 
 // HTMLUpdateReadingLogHandler updates a reading log entry via HTMX form PUT.

@@ -209,3 +209,20 @@ func LoadTemplates(dir string) (map[string]*template.Template, error) {
 
 	return templates, nil
 }
+
+// LoadFragments parses the HTMX fragment templates (partials/*.html) into a
+// standalone template set with the production FuncMap. Handlers that render
+// modal/form fragments execute these instead of hand-building HTML with
+// fmt.Sprintf + template.HTMLEscapeString (Batch D5). Fragments are parsed
+// WITHOUT base.html - they are swapped into #modal-target by HTMX.
+func LoadFragments(dir string) (*template.Template, error) {
+	pattern := filepath.Join(dir, "partials", "*.html")
+	files, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("glob fragment templates: %w", err)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no fragment templates found in %s", pattern)
+	}
+	return template.New("").Funcs(FuncMap()).ParseFiles(files...)
+}

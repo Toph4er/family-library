@@ -3,8 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"errors"
-	"fmt"
-	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +13,10 @@ import (
 	"github.com/Toph4er/family-library/internal/repository"
 	"github.com/Toph4er/family-library/internal/validation"
 )
+
+// familyRelationOptions is the standard relation dropdown list (the edit
+// modal adds a custom option when the stored relation isn't on it).
+var familyRelationOptions = []string{"Mom", "Dad", "Daughter", "Son", "Grandma", "Grandpa", "Sister", "Brother", "Aunt", "Uncle", "Other"}
 
 const familyMemberColumns = `id, name, relation, created_at, updated_at`
 
@@ -49,70 +51,44 @@ func HTMLFamilyMemberFormHandler(familyRepo repository.FamilyMemberRepository) h
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
-		hxVerb := "post"
-		actionURL := "/settings/family-members"
-		titleLabel := "Add"
-		buttonLabel := "Add"
-		if isEdit {
-			hxVerb = "put"
-			actionURL = "/settings/family-members/" + template.HTMLEscapeString(idStr)
-			titleLabel = "Edit"
-			buttonLabel = "Save"
-		}
-
-		relationOptions := []string{"Mom", "Dad", "Daughter", "Son", "Grandma", "Grandpa", "Sister", "Brother", "Aunt", "Uncle", "Other"}
-
-		var relOpts string
-		for _, rel := range relationOptions {
-			selected := ""
-			if isEdit && member.Relation == rel {
-				selected = "selected"
-			}
-			relOpts += fmt.Sprintf(`<option value="%s" %s>%s</option>`, template.HTMLEscapeString(rel), selected, template.HTMLEscapeString(rel))
-		}
-		// Custom relation not in standard list
+		// Custom relation not on the standard list gets its own selected option.
+		customRelation := ""
 		if isEdit && member.Relation != "" {
 			isStandard := false
-			for _, rel := range relationOptions {
+			for _, rel := range familyRelationOptions {
 				if member.Relation == rel {
 					isStandard = true
 					break
 				}
 			}
 			if !isStandard {
-				relOpts += fmt.Sprintf(`<option value="%s" selected>%s</option>`, template.HTMLEscapeString(member.Relation), template.HTMLEscapeString(member.Relation))
+				customRelation = member.Relation
 			}
 		}
 
-		// #nosec G705 -- All interpolated values are escaped via template.HTMLEscapeString()
-		_, _ = w.Write([]byte(`
-<div class="modal-backdrop">
-  <div class="modal-content modal-sm p-6" role="dialog" aria-modal="true">
-    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: rgba(139, 69, 19, 0.1);">
-      <h2 class="text-xl font-heading font-semibold text-primary">` + titleLabel + ` Family Member</h2>
-      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
-    </div>
-    <form hx-` + hxVerb + `="` + actionURL + `" hx-target="#fm-form-error" hx-swap="innerHTML">
-      <div class="space-y-4">
-        <div>
-          <label for="fm-name" class="block text-sm font-medium text-text mb-1">Name <span class="text-error">*</span></label>
-          <input type="text" id="fm-name" name="name" value="` + template.HTMLEscapeString(member.Name) + `" required class="w-full px-3 py-2 rounded-lg border bg-surface" style="border-color: var(--color-secondary);" placeholder="e.g., Emma">
-        </div>
-        <div>
-          <label for="fm-relation" class="block text-sm font-medium text-text mb-1">Relation <span class="text-error">*</span></label>
-          <select id="fm-relation" name="relation" required class="w-full px-3 py-2 rounded-lg border bg-surface" style="border-color: var(--color-secondary);">
-            <option value="">Select...</option>` + relOpts + `
-          </select>
-        </div>
-      </div>
-      <div id="fm-form-error" class="mt-4"></div>
-      <div class="flex justify-end gap-3 mt-6">
-        <button type="button" data-modal-close class="px-4 py-2 rounded-lg border text-text-light hover:text-text transition-colors no-underline" style="border-color: var(--color-secondary);">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-lg font-medium text-white" style="background-color: var(--color-primary);">` + buttonLabel + `</button>
-      </div>
-    </form>
-  </div>
-</div>`))
+		data := struct {
+			IsEdit           bool
+			ActionURL        string
+			Name             string
+			RelationOptions  []string
+			SelectedRelation string
+			CustomRelation   string
+		}{
+			IsEdit:          isEdit,
+			ActionURL:       "/settings/family-members",
+			Name:            member.Name,
+			RelationOptions: familyRelationOptions,
+		}
+		if isEdit {
+			data.ActionURL = "/settings/family-members/" + idStr
+			data.SelectedRelation = member.Relation
+		}
+		data.CustomRelation = customRelation
+
+		if err := fragmentTemplate("family-form").ExecuteTemplate(w, "partials/family-form", data); err != nil {
+			HTMLServerError(w, r)
+			return
+		}
 	}
 }
 

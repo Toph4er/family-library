@@ -1,0 +1,36 @@
+{{define "partials/user-form"}}
+<div class="modal-backdrop">
+  <div class="modal-content modal-sm p-6" role="dialog" aria-modal="true">
+    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: rgba(139, 69, 19, 0.1);">
+      <h2 class="text-xl font-heading font-semibold text-primary">{{if .IsEdit}}Edit User{{else}}Add User{{end}}</h2>
+      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
+    </div>
+    <form hx-{{if .IsEdit}}put{{else}}post{{end}}="{{.ActionURL}}" hx-target="#user-form-error" hx-swap="innerHTML">
+      <div class="space-y-4">
+        <div>
+          <label for="user-username" class="block text-sm font-medium text-text mb-1">Username <span class="text-error">*</span></label>
+          <input type="text" id="user-username" name="username" value="{{.Username}}" required class="w-full px-3 py-2 rounded-lg border bg-surface" style="border-color: var(--color-secondary);" {{if .IsEdit}}readonly{{end}}>
+        </div>
+        <div>
+          <label for="user-password" class="block text-sm font-medium text-text mb-1">Password {{if .IsEdit}}(leave blank to keep current){{else}}<span class="text-error">*</span>{{end}}</label>
+          <input type="password" id="user-password" name="password" class="w-full px-3 py-2 rounded-lg border bg-surface" style="border-color: var(--color-secondary);" {{if not .IsEdit}}required{{end}}>
+        </div>
+        <div>
+          <label for="user-display-name" class="block text-sm font-medium text-text mb-1">Display Name</label>
+          <input type="text" id="user-display-name" name="display_name" value="{{.DisplayName}}" class="w-full px-3 py-2 rounded-lg border bg-surface" style="border-color: var(--color-secondary);">
+        </div>
+        <div>
+          <label for="user-role" class="block text-sm font-medium text-text mb-1">Role</label>
+          <input type="hidden" id="user-role" name="role" value="admin">
+          <span class="w-full px-3 py-2.5 rounded-lg border bg-surface block text-sm" style="border-color: var(--color-secondary);">Admin</span>
+        </div>
+      </div>
+      <div id="user-form-error" class="mt-4"></div>
+      <div class="flex justify-end gap-3 mt-6">
+        <button type="button" data-modal-close class="px-4 py-2 rounded-lg border text-text-light hover:text-text transition-colors no-underline" style="border-color: var(--color-secondary);">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg font-medium text-white" style="background-color: var(--color-primary);">{{if .IsEdit}}Save Changes{{else}}Add User{{end}}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{{end}}

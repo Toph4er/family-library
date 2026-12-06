@@ -1,0 +1,54 @@
+{{define "partials/reading-log-edit-form"}}
+<div id="modal-backdrop" class="modal-backdrop">
+  <div class="modal-content modal-md p-6" role="dialog" aria-modal="true">
+    <div class="flex items-center justify-between mb-4 pb-3 border-b" style="border-color: rgba(139, 69, 19, 0.1);">
+      <h2 class="text-xl font-heading font-semibold text-primary">Edit Reading Log</h2>
+      <button type="button" data-modal-close class="text-text-light hover:text-text transition-colors text-2xl no-underline" aria-label="Close modal">×</button>
+    </div>
+    <p class="text-sm text-text-light mb-4">Book: <strong class="text-text">{{.BookTitle}}</strong></p>
+    <form hx-put="/reading-logs/{{.LogID}}" hx-target="#modal-target" hx-swap="outerHTML">
+      <div class="space-y-4">
+        <div id="page-fields" class="grid grid-cols-2 gap-3"{{if .EntireBook}} style="display:none;"{{end}}>
+          <div>
+            <label for="rl-start-page" class="block text-sm font-medium text-text mb-1">Start Page</label>
+            <input type="number" id="rl-start-page" name="start_page" min="1"{{if .MaxPage}} max="{{.MaxPage}}"{{end}} class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="1" value="{{.StartPage}}">
+          </div>
+          <div>
+            <label for="rl-end-page" class="block text-sm font-medium text-text mb-1">End Page</label>
+            <input type="number" id="rl-end-page" name="end_page" min="1"{{if .MaxPage}} max="{{.MaxPage}}"{{end}} class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="{{.EndPagePlaceholder}}" value="{{.EndPage}}">
+          </div>
+        </div>
+        <div>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="entire_book" value="true" class="w-4 h-4 rounded border-secondary text-primary focus:ring-primary/20" data-hide-when-checked="#page-fields"{{if .EntireBook}} checked{{end}}>
+            <span class="text-sm text-text">Read entire book</span>
+          </label>
+        </div>
+        <div>
+          <label for="rl-read-at" class="block text-sm font-medium text-text mb-1">Date &amp; Time</label>
+          <input type="datetime-local" id="rl-read-at" name="read_at" value="{{.ReadAtValue}}" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);">
+        </div>
+        <div>
+          <label for="rl-reader" class="block text-sm font-medium text-text mb-1">Reader <span class="text-error">*</span></label>
+          <select id="rl-reader" name="reader_name" required class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" aria-label="Reader">
+            <option value="">Select reader...</option>
+            {{range .Readers}}
+            <option value="{{.Name}}"{{if eq .Name $.SelectedReader}} selected{{end}}>{{.Name}} ({{.Relation}})</option>
+            {{end}}
+            <option value="other"{{if .OtherReaderSelected}} selected{{end}}>Other (type manually)</option>
+          </select>
+          <input type="text" id="rl-reader-other" name="reader_name_manual" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm mt-2{{if not .OtherReaderSelected}} hidden{{end}}" style="border-color: var(--color-secondary);" placeholder="Enter reader name" value="{{.ManualReaderName}}">
+        </div>
+        <div>
+          <label for="rl-notes" class="block text-sm font-medium text-text mb-1">Notes</label>
+          <textarea id="rl-notes" name="notes" rows="2" class="w-full px-3 py-2 rounded-lg border bg-surface text-sm" style="border-color: var(--color-secondary);" placeholder="Optional notes about this reading session...">{{.Notes}}</textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 mt-6">
+        <button type="button" data-modal-close class="px-4 py-2 rounded-lg border text-text-light hover:text-text transition-colors no-underline" style="border-color: var(--color-secondary);">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg font-medium text-white" style="background-color: var(--color-primary);">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{{end}}
