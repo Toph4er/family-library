@@ -234,10 +234,15 @@ func ClientIP(r *http.Request) string {
 
 // RateLimiter enforces per-IP rate limiting on API and auth requests.
 //
-// Auth endpoints (/api/v1/auth/* and /auth/login, /auth/guest-login) are
-// limited to 10 requests per hour.  Other API endpoints are limited to
-// 100 requests per minute.  Static file requests and health checks are not
-// rate-limited.
+// Auth endpoints (/auth/login, /auth/guest-login) get the strict limiter:
+// burst of 10, then ~1 request per 2 minutes (~30/hour).  Other /api/v1
+// endpoints get burst of 10, then ~1 per 600ms (~100/minute).  Static
+// file requests and health checks are not rate-limited.
+//
+// The isAPIAuth check below additionally recognizes a "/api/v1/auth"
+// prefix so a future JSON auth surface inherits the strict limiter; no
+// routes currently register under that prefix (login lives at /auth/login
+// and /auth/guest-login).
 func RateLimiter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Skip rate limiting for static files and health checks.
