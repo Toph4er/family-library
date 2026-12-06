@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -26,11 +27,21 @@ type Auth struct {
 	store *sessions.CookieStore
 }
 
+// deriveKey maps an arbitrary-length session secret to the 32-byte key
+// sessions.NewCookieStore requires. sha256 removes the old copy()-based
+// truncation cliff: any secret (short, long, or non-ASCII) derives a
+// deterministic full-width key. Deterministic by design — the same secret
+// must yield the same key across restarts so existing cookies still open;
+// NOTE: changing the derivation itself (as B5 did) invalidates all
+// previously issued session cookies once.
+func deriveKey(sessionSecret []byte) []byte {
+	sum := sha256.Sum256(sessionSecret)
+	return sum[:]
+}
+
 // New creates a new Auth instance
 func New(db *sql.DB, sessionSecret []byte) *Auth {
-	key := make([]byte, 32)
-	copy(key, sessionSecret)
-	store := sessions.NewCookieStore(key)
+	store := sessions.NewCookieStore(deriveKey(sessionSecret))
 	// Secure=false in development so cookies work over plain HTTP.
 	// In production (ENV=production or unset), cookies are HTTPS-only.
 	secure := os.Getenv("ENV") != "development"
