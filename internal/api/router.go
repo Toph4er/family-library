@@ -95,7 +95,9 @@ func NewRouter(database *sqlx.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Ha
 	// -- Page routes (template-rendered) --
 	r.Get("/login", handlers.RenderLoginPage(cfg.Templates["login"], database.DB, authSvc.Store(), auth.SessionID))
 	r.Get("/guest-login", handlers.RenderGuestLoginPage(cfg.Templates["guest-login"], database.DB, authSvc.Store(), auth.SessionID))
-	r.Get("/logout", handlers.RenderLogoutSuccess(cfg.Templates["logout"], database.DB, authSvc))
+	// Logout is a state-changing operation → POST + CSRF (A6). GET /logout
+	// now 405s via chi's method routing.
+	r.Post("/logout", csrf(handlers.RenderLogoutSuccess(cfg.Templates["logout"], database.DB, authSvc)).ServeHTTP)
 	r.Get("/dashboard", func(w http.ResponseWriter, r *http.Request) {
 		authSvc.RequireAuthHTML(handlers.RenderDashboardPage(cfg.Templates["dashboard"], database.DB, authSvc.Store(), auth.SessionID)).ServeHTTP(w, r)
 	})
@@ -243,14 +245,15 @@ func NewRouter(database *sqlx.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Ha
 			authSvc.RequireAdmin(handlers.LookupISBNHandler(database.DB)).ServeHTTP(w, r)
 		})
 
-		// Rate child (admin, updates child_rating for a book)
-		r.Post("/books/rate-child", func(w http.ResponseWriter, r *http.Request) {
-			authSvc.RequireAdmin(handlers.RateChildHandler(database.DB)).ServeHTTP(w, r)
-		})
-
 		// CSRF-protected routes (middleware applied before any routes on this sub-mux)
 		r.Route("/", func(r chi.Router) {
 			r.Use(middleware.CSRFProtection(authSvc.Store(), auth.SessionID))
+
+			// Rate child (admin, updates child_rating for a book). A7: moved
+			// inside the CSRF sub-mux — it mutates state, same as its siblings.
+			r.Post("/books/rate-child", func(w http.ResponseWriter, r *http.Request) {
+				authSvc.RequireAdmin(handlers.RateChildHandler(database.DB)).ServeHTTP(w, r)
+			})
 
 			// Book delete (HTMX hx-delete, returns JSON with success message)
 			r.Delete("/books/{id}", func(w http.ResponseWriter, r *http.Request) {

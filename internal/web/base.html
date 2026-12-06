@@ -93,7 +93,10 @@
             {{if .IsAdmin}}
             <a href="/settings" class="text-primary hover:text-text-light transition-colors font-medium text-sm no-underline">Settings</a>
             {{end}}
-            <a href="/logout" class="text-error hover:text-error/80 transition-colors font-medium text-sm no-underline">Logout</a>
+            <form method="post" action="/logout" class="inline">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <button type="submit" class="text-error hover:text-error/80 transition-colors font-medium text-sm no-underline bg-transparent border-none cursor-pointer p-0" style="font: inherit;">Logout</button>
+            </form>
             {{else}}
             <a href="/login" class="text-primary hover:text-text-light transition-colors font-medium text-sm no-underline">Login</a>
             {{end}}
@@ -143,7 +146,10 @@
           {{if .IsAdmin}}
           <a href="/settings" role="menuitem" data-nav-close class="text-primary hover:text-text-light transition-colors font-medium text-sm py-2 px-3 rounded-lg hover:bg-background no-underline block">Settings</a>
           {{end}}
-          <a href="/logout" role="menuitem" data-nav-close class="text-error hover:text-error/80 transition-colors font-medium text-sm py-2 px-3 rounded-lg hover:bg-background no-underline block">Logout</a>
+          <form method="post" action="/logout" class="inline">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" role="menuitem" class="text-error hover:text-error/80 transition-colors font-medium text-sm py-2 px-3 rounded-lg hover:bg-background no-underline block text-left bg-transparent border-none cursor-pointer" style="font: inherit;">Logout</button>
+          </form>
           {{else}}
           <a href="/login" role="menuitem" data-nav-close class="text-primary hover:text-text-light transition-colors font-medium text-sm py-2 px-3 rounded-lg hover:bg-background no-underline block">Login</a>
           {{end}}
