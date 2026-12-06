@@ -62,7 +62,6 @@ family-library/
 ├── .gitlab-ci.yml          # GitLab CI/CD pipeline (optional — see below)
 ├── go.mod                  # Go module dependencies
 ├── package.json            # Node dependencies (Tailwind CSS build)
-├── tailwind.config.js      # Tailwind CSS configuration
 ├── .env.example            # Environment variable reference
 └── README.md               # This file
 ```
