@@ -22,8 +22,8 @@ func RenderLandingPage(tmpl *template.Template, db *sql.DB, store *sessions.Cook
 			return
 		}
 
-		siteName := webtpl.SettingString(db, "site_name", "Our Library")
-		siteTagline := webtpl.SettingString(db, "site_tagline", "A woodland fairy tale collection")
+		siteName := webtpl.SettingString(r.Context(), db, "site_name", "Our Library")
+		siteTagline := webtpl.SettingString(r.Context(), db, "site_tagline", "A woodland fairy tale collection")
 
 		ctx.SiteName = siteName
 		ctx.SiteTagline = siteTagline

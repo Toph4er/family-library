@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"database/sql"
 	"github.com/Toph4er/family-library/internal/weberr"
 	"github.com/Toph4er/family-library/internal/webtpl"
@@ -53,7 +54,8 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 		// Count query — use FTS5 when searching.
 		var total int
 		if q != "" {
-			err := db.QueryRow(
+			err := db.QueryRowContext(
+				r.Context(),
 				"SELECT COUNT(*) FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ?",
 				SafeFTS5Query(q),
 			).Scan(&total)
@@ -62,7 +64,7 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 				return
 			}
 		} else {
-			err := db.QueryRow("SELECT COUNT(*) FROM books").Scan(&total)
+			err := db.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM books").Scan(&total)
 			if err != nil {
 				weberr.HTMLServerError(w, r)
 				return
@@ -93,12 +95,14 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 		var rows *sql.Rows
 		var err error
 		if q != "" {
-			rows, err = db.Query(
+			rows, err = db.QueryContext(
+				r.Context(),
 				"SELECT books.id, books.title, books.authors, books.isbn, books.cover_image_url, books.created_at FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ? ORDER BY books.title ASC LIMIT ? OFFSET ?",
 				SafeFTS5Query(q), perPage, offset,
 			)
 		} else {
-			rows, err = db.Query(
+			rows, err = db.QueryContext(
+				r.Context(),
 				"SELECT id, title, authors, isbn, cover_image_url, created_at FROM books ORDER BY title ASC LIMIT ? OFFSET ?",
 				perPage, offset,
 			)
@@ -147,7 +151,7 @@ func RenderBooksPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 		// the admin marked non-visible are nulled so the templates' {{if}}
 		// guards hide them. Admins see the full record (ctx.IsGuest is false).
 		if ctx.IsGuest {
-			if vis := loadGuestVisibility(db); vis != nil {
+			if vis := loadGuestVisibility(r.Context(), db); vis != nil {
 				for i := range books {
 					books[i].ApplyVisibility(vis)
 				}
@@ -173,7 +177,7 @@ func RenderBookDetailPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		id := chi.URLParam(r, "id")
 
 		var book models.Book
-		row := db.QueryRow(`SELECT `+sqldb.BookColumns+` FROM books WHERE id = ?`, id) // #nosec G202 -- BookColumns is a constant
+		row := db.QueryRowContext(r.Context(), `SELECT `+sqldb.BookColumns+` FROM books WHERE id = ?`, id) // #nosec G202 -- BookColumns is a constant
 		b, err := sqldb.ScanBook(row)
 		if err != nil {
 			http.NotFound(w, r)
@@ -186,7 +190,7 @@ func RenderBookDetailPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		// the admin marked non-visible are nulled so the template's {{if}}
 		// guards hide them. Admins see the full record (ctx.IsGuest is false).
 		if ctx.IsGuest {
-			if vis := loadGuestVisibility(db); vis != nil {
+			if vis := loadGuestVisibility(r.Context(), db); vis != nil {
 				book.ApplyVisibility(vis)
 			}
 		}
@@ -215,7 +219,7 @@ func RenderBookFormPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		cancelURL := "/books"
 
 		if isEdit {
-			row := db.QueryRow(`SELECT `+sqldb.BookColumns+` FROM books WHERE id = ?`, bookID) // #nosec G202 -- BookColumns is a constant
+			row := db.QueryRowContext(r.Context(), `SELECT `+sqldb.BookColumns+` FROM books WHERE id = ?`, bookID) // #nosec G202 -- BookColumns is a constant
 			b, err := sqldb.ScanBook(row)
 			if err != nil {
 				http.NotFound(w, r)
@@ -304,8 +308,8 @@ func RenderBookFormPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 // for SafeFTS5Query), so this reads the settings row directly with the same
 // SQL the SettingsRepository uses. The repository wiring lives one layer up
 // (api/router.go -> handlers -> repository.SettingsRepository).
-func loadGuestVisibility(db *sql.DB) map[string]bool {
-	return webtpl.SettingGuestVisibility(db)
+func loadGuestVisibility(ctx context.Context, db *sql.DB) map[string]bool {
+	return webtpl.SettingGuestVisibility(ctx, db)
 }
 
 // isGuestRequest reports whether the request comes from a guest session.
@@ -335,7 +339,8 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		rows, err := db.Query(
+		rows, err := db.QueryContext(
+			r.Context(),
 			"SELECT books.id, books.title, books.authors, books.source FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ? ORDER BY books.title ASC LIMIT 20",
 			SafeFTS5Query(q),
 		)
@@ -368,7 +373,7 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 		// records, matching the list/detail pages. Absent/malformed setting =
 		// show-all convention.
 		if isGuestRequest(r) {
-			if vis := loadGuestVisibility(db); vis != nil {
+			if vis := loadGuestVisibility(r.Context(), db); vis != nil {
 				for i := range books {
 					books[i].ApplyVisibility(vis)
 				}

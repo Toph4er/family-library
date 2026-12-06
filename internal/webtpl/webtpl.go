@@ -5,6 +5,7 @@
 package webtpl
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -234,12 +235,12 @@ func LoadFragments(dir string) (*template.Template, error) {
 // read paths that cannot import the repository package (import-cycle
 // constraint: repository -> handlers/pages -> repository is not allowed);
 // the repository SettingsRepository uses the same SQL shape.
-func SettingString(db *sql.DB, key, fallback string) string {
+func SettingString(ctx context.Context, db *sql.DB, key, fallback string) string {
 	if db == nil {
 		return fallback
 	}
 	var val string
-	err := db.QueryRow("SELECT value FROM settings WHERE key = ?", key).Scan(&val)
+	err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", key).Scan(&val)
 	if err != nil || val == "" {
 		return fallback
 	}
@@ -248,12 +249,12 @@ func SettingString(db *sql.DB, key, fallback string) string {
 
 // SettingGuestVisibility decodes the default_guest_visibility blob. Returns
 // nil when the setting is missing, empty, or malformed (show-all convention).
-func SettingGuestVisibility(db *sql.DB) map[string]bool {
+func SettingGuestVisibility(ctx context.Context, db *sql.DB) map[string]bool {
 	if db == nil {
 		return nil
 	}
 	var value string
-	if err := db.QueryRow("SELECT value FROM settings WHERE key = 'default_guest_visibility'").Scan(&value); err != nil || value == "" {
+	if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'default_guest_visibility'").Scan(&value); err != nil || value == "" {
 		return nil
 	}
 	var vis map[string]bool

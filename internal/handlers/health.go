@@ -33,8 +33,9 @@ type healthResponse struct {
 func (h *HealthHandler) Check(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	// Verify the database is reachable with a lightweight query.
-	if err := h.db.Ping(); err != nil {
+	// Verify the database is reachable with a lightweight query, on the
+	// request's context (E1).
+	if err := h.db.PingContext(r.Context()); err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = json.NewEncoder(w).Encode(healthResponse{
 			Status: "error",

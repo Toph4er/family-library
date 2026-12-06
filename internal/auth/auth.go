@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -95,7 +96,8 @@ func CheckPassword(password, hash string) bool {
 // Login authenticates an admin user and creates a session
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password string) (*User, error) {
 	var user User
-	err := a.db.QueryRow(
+	err := a.db.QueryRowContext(
+		r.Context(),
 		"SELECT id, username, password_hash, role, display_name, created_at, updated_at, token_version FROM users WHERE username = ?",
 		username,
 	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role, &user.DisplayName, &user.CreatedAt, &user.UpdatedAt, &user.TokenVersion)
@@ -151,7 +153,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password 
 func (a *Auth) GuestLogin(w http.ResponseWriter, r *http.Request, password string) error {
 	// Get stored guest password hash from settings
 	var guestHash string
-	err := a.db.QueryRow("SELECT value FROM settings WHERE key = 'guest_password_hash'").Scan(&guestHash)
+	err := a.db.QueryRowContext(r.Context(), "SELECT value FROM settings WHERE key = 'guest_password_hash'").Scan(&guestHash)
 	if err != nil || guestHash == "" {
 		return ErrGuestNotConfigured
 	}
@@ -284,9 +286,9 @@ func (e *APIError) Error() string {
 }
 
 // SeedAdminUser creates the initial admin user if none exists
-func (a *Auth) SeedAdminUser(username, password string) error {
+func (a *Auth) SeedAdminUser(ctx context.Context, username, password string) error {
 	var count int
-	err := a.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&count)
+	err := a.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users").Scan(&count)
 	if err != nil {
 		return err
 	}
@@ -299,7 +301,8 @@ func (a *Auth) SeedAdminUser(username, password string) error {
 		return err
 	}
 
-	_, err = a.db.Exec(
+	_, err = a.db.ExecContext(
+		ctx,
 		"INSERT INTO users (username, password_hash, role, display_name) VALUES (?, ?, 'admin', ?)",
 		username, hash, username,
 	)
@@ -312,12 +315,13 @@ func (a *Auth) SeedAdminUser(username, password string) error {
 // updating the env and restarting. There is intentionally no in-app editor
 // for this setting; generic settings updates to guest_password_hash are
 // blocked (see pages.SensitiveKeys).
-func (a *Auth) SeedGuestPassword(password string) error {
+func (a *Auth) SeedGuestPassword(ctx context.Context, password string) error {
 	hash, err := HashPassword(password)
 	if err != nil {
 		return err
 	}
-	_, err = a.db.Exec(
+	_, err = a.db.ExecContext(
+		ctx,
 		"UPDATE settings SET value = ? WHERE key = 'guest_password_hash'",
 		hash,
 	)

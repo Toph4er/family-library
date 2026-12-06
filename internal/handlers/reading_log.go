@@ -31,12 +31,13 @@ func HTMLBookSelectorHandler(db *sql.DB) http.HandlerFunc {
 		var rows *sql.Rows
 		var err error
 		if q != "" {
-			rows, err = db.Query(
+			rows, err = db.QueryContext(
+				r.Context(),
 				"SELECT books.id, books.title FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ? ORDER BY books.title ASC LIMIT 50",
 				pages.SafeFTS5Query(q),
 			)
 		} else {
-			rows, err = db.Query("SELECT id, title FROM books ORDER BY title ASC LIMIT 50")
+			rows, err = db.QueryContext(r.Context(), "SELECT id, title FROM books ORDER BY title ASC LIMIT 50")
 		}
 		if err != nil {
 			HTMLServerError(w, r)
@@ -106,7 +107,7 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 
 		// Load book title, page count, and source
 		var book models.Book
-		err = db.QueryRow("SELECT id, title, page_count, COALESCE(source, 'collection') FROM books WHERE id = ?", bookID).Scan(&book.ID, &book.Title, &book.PageCount, &book.Source)
+		err = db.QueryRowContext(r.Context(), "SELECT id, title, page_count, COALESCE(source, 'collection') FROM books WHERE id = ?", bookID).Scan(&book.ID, &book.Title, &book.PageCount, &book.Source)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -119,14 +120,14 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		// Determine initial mode: external if book source is 'external'
 		isExternal := book.Source == "external"
 
-		readers, err := loadReadingLogReaders(db)
+		readers, err := loadReadingLogReaders(r.Context(), db)
 		if err != nil {
 			HTMLServerError(w, r)
 			return
 		}
 
 		// Load user timezone for the datetime-local default
-		tz := loadReadingLogTZ(db)
+		tz := loadReadingLogTZ(r, db)
 
 		maxPage := 0
 		endPagePlaceholder := ""
@@ -157,8 +158,8 @@ type readerOption struct {
 }
 
 // loadReadingLogReaders loads the family-member options for the reader dropdown.
-func loadReadingLogReaders(db *sql.DB) ([]readerOption, error) {
-	fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
+func loadReadingLogReaders(ctx context.Context, db *sql.DB) ([]readerOption, error) {
+	fmRows, err := db.QueryContext(ctx, "SELECT id, name, relation FROM family_members ORDER BY name ASC")
 	if err != nil {
 		return nil, err
 	}
@@ -176,9 +177,9 @@ func loadReadingLogReaders(db *sql.DB) ([]readerOption, error) {
 }
 
 // loadReadingLogTZ loads the configured user timezone via SettingsRepository
-// (D7), defaulting to America/New_York.
-func loadReadingLogTZ(db *sql.DB) *time.Location {
-	userTZ := repository.NewSettingsRepository(db).GetValueOrDefault(context.Background(), "user_timezone", "America/New_York")
+// (D7), defaulting to America/New_York, on the request's context (E1).
+func loadReadingLogTZ(r *http.Request, db *sql.DB) *time.Location {
+	userTZ := repository.NewSettingsRepository(db).GetValueOrDefault(r.Context(), "user_timezone", "America/New_York")
 	tz, tzErr := time.LoadLocation(userTZ)
 	if tzErr != nil {
 		return time.Local
@@ -216,7 +217,8 @@ func HTMLCreateReadingLogHandler(db *sql.DB, readingLogRepo repository.ReadingLo
 		var bookID int64
 		if externalTitle != "" {
 			// Create a new external book
-			err = db.QueryRow(
+			err = db.QueryRowContext(
+				r.Context(),
 				"INSERT INTO books (title, authors, location, source) VALUES (?, ?, ?, 'external') RETURNING id",
 				externalTitle, externalAuthor, externalLocation,
 			).Scan(&bookID)
@@ -376,7 +378,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		// Load the reading log entry with book info
 		var rl models.ReadingLog
 		var entireBook int
-		err = db.QueryRow(`SELECT rl.id, rl.book_id, rl.start_page, rl.end_page, rl.total_pages, rl.entire_book, rl.read_at, rl.reader_name, rl.notes, rl.created_at, b.title
+		err = db.QueryRowContext(r.Context(), `SELECT rl.id, rl.book_id, rl.start_page, rl.end_page, rl.total_pages, rl.entire_book, rl.read_at, rl.reader_name, rl.notes, rl.created_at, b.title
 			FROM reading_logs rl JOIN books b ON b.id = rl.book_id WHERE rl.id = ?`, id).Scan(
 			&rl.ID, &rl.BookID, &rl.StartPage, &rl.EndPage, &rl.TotalPages, &entireBook,
 			&rl.ReadAt, &rl.ReaderName, &rl.Notes, &rl.CreatedAt, &rl.BookTitle,
@@ -391,13 +393,13 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		}
 		rl.EntireBook = entireBook != 0
 
-		readers, err := loadReadingLogReaders(db)
+		readers, err := loadReadingLogReaders(r.Context(), db)
 		if err != nil {
 			HTMLServerError(w, r)
 			return
 		}
 
-		tz := loadReadingLogTZ(db)
+		tz := loadReadingLogTZ(r, db)
 
 		// Convert stored UTC time to user's local time for the datetime-local input
 		localReadAt := ""
@@ -425,7 +427,7 @@ func HTMLReadingLogEditFormHandler(db *sql.DB) http.HandlerFunc {
 		// Check if there's a page_count on the book for max validation
 		maxPage := 0
 		var pageCount *int
-		_ = db.QueryRow("SELECT page_count FROM books WHERE id = ?", rl.BookID).Scan(&pageCount)
+		_ = db.QueryRowContext(r.Context(), "SELECT page_count FROM books WHERE id = ?", rl.BookID).Scan(&pageCount)
 		if pageCount != nil && *pageCount > 0 {
 			maxPage = *pageCount
 			if endPagePlaceholder == "" {

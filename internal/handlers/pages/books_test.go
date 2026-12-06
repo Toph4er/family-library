@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +64,7 @@ func TestLoadGuestVisibility_Present(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	vis := loadGuestVisibility(db)
+	vis := loadGuestVisibility(context.Background(), db)
 	if vis == nil {
 		t.Fatal("expected a non-nil visibility map")
 	}
@@ -77,7 +78,7 @@ func TestLoadGuestVisibility_Present(t *testing.T) {
 
 func TestLoadGuestVisibility_Absent(t *testing.T) {
 	db := openSettingsTestDB(t)
-	if got := loadGuestVisibility(db); got != nil {
+	if got := loadGuestVisibility(context.Background(), db); got != nil {
 		t.Errorf("expected nil when the setting is absent, got %v", got)
 	}
 }
@@ -89,7 +90,7 @@ func TestLoadGuestVisibility_Malformed(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadGuestVisibility(db); got != nil {
+	if got := loadGuestVisibility(context.Background(), db); got != nil {
 		t.Errorf("expected nil when the setting is malformed, got %v", got)
 	}
 }
@@ -101,7 +102,7 @@ func TestLoadGuestVisibility_EmptyString(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadGuestVisibility(db); got != nil {
+	if got := loadGuestVisibility(context.Background(), db); got != nil {
 		t.Errorf("expected nil for an empty-string setting, got %v", got)
 	}
 }

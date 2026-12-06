@@ -112,7 +112,7 @@ func RateChildHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		result, err := db.Exec("UPDATE books SET child_rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", rating, bookID)
+		result, err := db.ExecContext(r.Context(), "UPDATE books SET child_rating = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", rating, bookID)
 		if err != nil {
 			JSONError(w, r, http.StatusInternalServerError, "database error")
 			return

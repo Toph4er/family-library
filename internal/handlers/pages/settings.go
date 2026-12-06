@@ -30,7 +30,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		}
 
 		// Load settings
-		rows, err := db.Query("SELECT key, value FROM settings ORDER BY key ASC")
+		rows, err := db.QueryContext(r.Context(), "SELECT key, value FROM settings ORDER BY key ASC")
 		if err != nil {
 			weberr.HTMLServerError(w, r)
 			return
@@ -56,7 +56,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		ctx.Settings = settings
 
 		// Load users
-		userRows, err := db.Query("SELECT id, username, role, display_name, created_at FROM users ORDER BY id")
+		userRows, err := db.QueryContext(r.Context(), "SELECT id, username, role, display_name, created_at FROM users ORDER BY id")
 		if err != nil {
 			weberr.HTMLServerError(w, r)
 			return
@@ -87,7 +87,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		ctx.Users = users
 
 		// Load family members
-		fmRows, err := db.Query("SELECT id, name, relation, created_at, updated_at FROM family_members ORDER BY name ASC")
+		fmRows, err := db.QueryContext(r.Context(), "SELECT id, name, relation, created_at, updated_at FROM family_members ORDER BY name ASC")
 		if err != nil {
 			weberr.HTMLServerError(w, r)
 			return
@@ -113,7 +113,7 @@ func RenderSettingsPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		ctx.FamilyMembers = familyMembers
 
 		// Load default guest visibility (single settings accessor, D7)
-		ctx.DefaultGuestVisibility = webtpl.SettingGuestVisibility(db)
+		ctx.DefaultGuestVisibility = webtpl.SettingGuestVisibility(r.Context(), db)
 
 		// Load available themes
 		ctx.AvailableThemes = theme.AvailableThemes()

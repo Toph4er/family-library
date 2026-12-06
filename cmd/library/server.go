@@ -75,11 +75,15 @@ func main() {
 	// -- Initialize auth --
 	authSvc := auth.New(database, []byte(sessionSecret))
 
+	// Startup seeding runs outside any request, so a background context is
+	// correct here (E1's ban on context.Background applies to request handlers).
+	seedCtx := context.Background()
+
 	// -- Seed initial admin user --
 	adminUsername := os.Getenv("ADMIN_USERNAME")
 	adminPassword := os.Getenv("ADMIN_PASSWORD")
 	if adminUsername != "" && adminPassword != "" {
-		if err := authSvc.SeedAdminUser(adminUsername, adminPassword); err != nil {
+		if err := authSvc.SeedAdminUser(seedCtx, adminUsername, adminPassword); err != nil {
 			slog.Error("Failed to seed admin user", "error", err)
 			os.Exit(1)
 		}
@@ -89,7 +93,7 @@ func main() {
 	// -- Seed initial guest password --
 	guestPassword := os.Getenv("GUEST_PASSWORD")
 	if guestPassword != "" {
-		if err := authSvc.SeedGuestPassword(guestPassword); err != nil {
+		if err := authSvc.SeedGuestPassword(seedCtx, guestPassword); err != nil {
 			slog.Error("Failed to seed guest password", "error", err)
 			os.Exit(1)
 		}

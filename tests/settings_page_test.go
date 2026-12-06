@@ -2,6 +2,7 @@
 package tests
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"html/template"
@@ -105,7 +106,7 @@ func TestSeedAdminUser_SetsDisplayName(t *testing.T) {
 	runMigrations(t, database)
 
 	authSvc := auth.New(database, []byte("test-session-secret-that-is-32-bytes!!"))
-	if err := authSvc.SeedAdminUser(testUsername, testPassword); err != nil {
+	if err := authSvc.SeedAdminUser(context.Background(), testUsername, testPassword); err != nil {
 		t.Fatalf("SeedAdminUser failed: %v", err)
 	}
 
@@ -119,7 +120,7 @@ func TestSeedAdminUser_SetsDisplayName(t *testing.T) {
 	}
 
 	// Seeding must remain idempotent — a second call is a no-op.
-	if err := authSvc.SeedAdminUser(testUsername, testPassword); err != nil {
+	if err := authSvc.SeedAdminUser(context.Background(), testUsername, testPassword); err != nil {
 		t.Fatalf("second SeedAdminUser call failed: %v", err)
 	}
 	var count int

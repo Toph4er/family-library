@@ -42,7 +42,8 @@ func (a *Auth) validateSession(r *http.Request) (*SessionUser, bool) {
 	if tv, ok := session.Values[TokenVersionKey].(int64); ok {
 		sessTV = tv
 	}
-	err = a.db.QueryRow(
+	err = a.db.QueryRowContext(
+		r.Context(),
 		"SELECT role, token_version FROM users WHERE id = ?", user.ID,
 	).Scan(&dbRole, &dbTV)
 	if err != nil {

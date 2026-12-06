@@ -25,7 +25,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 
 		// Load reading logs with book titles
 		query := `SELECT rl.id, rl.book_id, b.title, rl.start_page, rl.end_page, rl.total_pages, rl.entire_book, rl.read_at, rl.reader_name, rl.notes, rl.created_at FROM reading_logs rl JOIN books b ON b.id = rl.book_id ORDER BY rl.read_at DESC`
-		rows, err := db.Query(query)
+		rows, err := db.QueryContext(r.Context(), query)
 		if err != nil {
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
@@ -51,7 +51,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		ctx.ReadingLogs = logs
 
 		// Load family members for the "Log Reading" modal
-		fmRows, err := db.Query("SELECT id, name, relation FROM family_members ORDER BY name ASC")
+		fmRows, err := db.QueryContext(r.Context(), "SELECT id, name, relation FROM family_members ORDER BY name ASC")
 		if err != nil {
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
@@ -67,7 +67,7 @@ func RenderReadingLogPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 		}
 
 		// Load recent books for quick logging
-		bookRows, err := db.Query("SELECT id, title FROM books ORDER BY created_at DESC LIMIT 20")
+		bookRows, err := db.QueryContext(r.Context(), "SELECT id, title FROM books ORDER BY created_at DESC LIMIT 20")
 		if err != nil {
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return

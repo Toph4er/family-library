@@ -3,6 +3,7 @@
 package pages
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"github.com/Toph4er/family-library/internal/weberr"
@@ -53,7 +54,7 @@ type BaseContext struct {
 func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName string, db *sql.DB) BaseContext {
 	ctx := BaseContext{Year: time.Now().Year()}
 	ctx.Nonce = middleware.GetCSPNonce(r)
-	ctx.UserTimezone = loadUserTimezone(db)
+	ctx.UserTimezone = loadUserTimezone(r.Context(), db)
 
 	// Check context first (set by auth middleware on protected routes).
 	if user := auth.GetUserFromContext(r); user != nil {
@@ -65,7 +66,7 @@ func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName 
 		// store fallback (GET requests through RequireAuthHTML carry no
 		// CSRF middleware). Never provisions — provisioning is GetCSRFToken.
 		ctx.CSRFToken = middleware.ReadCSRFToken(r, store, sessionName)
-		ctx.ActiveTheme = loadActiveTheme(db)
+		ctx.ActiveTheme = loadActiveTheme(r.Context(), db)
 		return ctx
 	}
 
@@ -90,7 +91,7 @@ func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName 
 		ctx.CSRFToken = token
 	}
 
-	ctx.ActiveTheme = loadActiveTheme(db)
+	ctx.ActiveTheme = loadActiveTheme(r.Context(), db)
 
 	return ctx
 }
@@ -99,8 +100,8 @@ func buildBaseContext(r *http.Request, store *sessions.CookieStore, sessionName 
 // Falls back to WoodlandFairytale if the setting is missing, unknown, or db is nil.
 // (Exported for the handlers package's auth/error renderers; page handlers in
 // this package call loadActiveTheme directly.)
-func LoadActiveTheme(db *sql.DB) theme.Theme {
-	return loadActiveTheme(db)
+func LoadActiveTheme(ctx context.Context, db *sql.DB) theme.Theme {
+	return loadActiveTheme(ctx, db)
 }
 
 // IsHTMXRequest returns true when the request carries the HX-Request header.
@@ -113,14 +114,14 @@ func IsHTMXRequest(r *http.Request) bool {
 // repository.SettingsRepository exists for the handlers layer; pages cannot
 // import repository (import cycle: repository -> handlers/pages), so both
 // share webtpl.SettingString instead of duplicating the SQL.
-func loadUserTimezone(db *sql.DB) string {
-	return webtpl.SettingString(db, "user_timezone", "America/New_York")
+func loadUserTimezone(ctx context.Context, db *sql.DB) string {
+	return webtpl.SettingString(ctx, db, "user_timezone", "America/New_York")
 }
 
 // loadActiveTheme reads the active_theme setting and returns the resolved Theme.
 // Falls back to WoodlandFairytale if the setting is missing, unknown, or db is nil.
-func loadActiveTheme(db *sql.DB) theme.Theme {
-	return theme.GetThemeByID(webtpl.SettingString(db, "active_theme", theme.WoodlandFairytale().ID))
+func loadActiveTheme(ctx context.Context, db *sql.DB) theme.Theme {
+	return theme.GetThemeByID(webtpl.SettingString(ctx, db, "active_theme", theme.WoodlandFairytale().ID))
 }
 
 // isHTMXRequest checks if the request originated from HTMX.

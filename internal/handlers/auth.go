@@ -50,7 +50,7 @@ func RenderLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.Cookie
 			Year:        time.Now().Year(),
 			CSRFToken:   token,
 			Nonce:       middleware.GetCSPNonce(r),
-			ActiveTheme: pages.LoadActiveTheme(db),
+			ActiveTheme: pages.LoadActiveTheme(r.Context(), db),
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {
@@ -89,7 +89,7 @@ func RenderGuestLoginPage(tmpl *template.Template, db *sql.DB, store *sessions.C
 			Year:        time.Now().Year(),
 			CSRFToken:   token,
 			Nonce:       middleware.GetCSPNonce(r),
-			ActiveTheme: pages.LoadActiveTheme(db),
+			ActiveTheme: pages.LoadActiveTheme(r.Context(), db),
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {
@@ -112,7 +112,7 @@ func RenderLogoutSuccess(tmpl *template.Template, db *sql.DB, authSvc *auth.Auth
 		data := pageData{
 			Year:        time.Now().Year(),
 			Nonce:       middleware.GetCSPNonce(r),
-			ActiveTheme: pages.LoadActiveTheme(db),
+			ActiveTheme: pages.LoadActiveTheme(r.Context(), db),
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if pages.IsHTMXRequest(r) {

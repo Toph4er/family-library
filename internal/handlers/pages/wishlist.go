@@ -19,7 +19,7 @@ func RenderWishlistPage(tmpl *template.Template, db *sql.DB, store *sessions.Coo
 		base := buildBaseContext(r, store, sessionName, db)
 		ctx := pageContext{BaseContext: base}
 
-		rows, err := db.Query("SELECT id, isbn, title, author, reason, priority, amazon_url, thriftbooks_url, notes, fulfilled, requested_by, requested_at, fulfilled_at, cover_image_url FROM wishlist ORDER BY priority DESC, requested_at DESC")
+		rows, err := db.QueryContext(r.Context(), "SELECT id, isbn, title, author, reason, priority, amazon_url, thriftbooks_url, notes, fulfilled, requested_by, requested_at, fulfilled_at, cover_image_url FROM wishlist ORDER BY priority DESC, requested_at DESC")
 		if err != nil {
 			weberr.HTMLServerError(w, r)
 			return
@@ -104,7 +104,7 @@ func RenderWishlistFormPage(tmpl *template.Template, db *sql.DB, store *sessions
 		cancelURL := "/wishlist"
 
 		if isEdit {
-			row := db.QueryRow(`SELECT `+wishlistColumns+` FROM wishlist WHERE id = ?`, itemID)
+			row := db.QueryRowContext(r.Context(), `SELECT `+wishlistColumns+` FROM wishlist WHERE id = ?`, itemID)
 			itm, err := sqldb.ScanWishlistItem(row)
 			if err != nil {
 				http.NotFound(w, r)
