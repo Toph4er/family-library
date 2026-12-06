@@ -346,8 +346,8 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.NewEncoder(w).Encode([]models.Book{}); err != nil {
 				log.Printf("error encoding empty book list: %v", err)
-				return
 			}
+			return
 		}
 
 		rows, err := db.Query(
