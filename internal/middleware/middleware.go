@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,8 +22,19 @@ type nonceContextKey struct{}
 
 // GenerateCSPNonce generates a random 16-byte nonce and stores it in the
 // request context. Templates can access it via .Nonce on pageContext.
+//
+// E6: the nonce exists to authorize inline <script> tags in rendered HTML
+// pages. /static/* serves CSS/JS/images that never execute inline, so those
+// requests skip the nonce entirely — no crypto/rand draw and no context
+// value per asset request (browsers fetch many assets per cold page).
+// SecurityHeaders already handles an empty nonce (CSP drops the nonce
+// clause), so static responses keep the rest of the CSP.
 func GenerateCSPNonce(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		buf := make([]byte, 16)
 		_, _ = rand.Read(buf)
 		nonce := base64.RawURLEncoding.EncodeToString(buf)

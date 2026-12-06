@@ -136,3 +136,27 @@ func (c *captureHandler) Handle(_ context.Context, r slog.Record) error {
 }
 func (c *captureHandler) WithAttrs([]slog.Attr) slog.Handler { return c }
 func (c *captureHandler) WithGroup(string) slog.Handler      { return c }
+
+// TestGenerateCSPNonce_SkipsStatic pins E6: /static/* requests do not get a
+// nonce (no crypto/rand per asset request); HTML routes still do.
+func TestGenerateCSPNonce_SkipsStatic(t *testing.T) {
+	var gotStatic, gotHTML string
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/static/styles.css":
+			gotStatic = GetCSPNonce(r)
+		default:
+			gotHTML = GetCSPNonce(r)
+		}
+	})
+	h := GenerateCSPNonce(next)
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/static/styles.css", nil))
+	if gotStatic != "" {
+		t.Errorf("static request should skip the nonce, got %q", gotStatic)
+	}
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/books", nil))
+	if gotHTML == "" {
+		t.Error("HTML request must still carry a nonce")
+	}
+}

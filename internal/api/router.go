@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -306,11 +307,43 @@ var staticAssetExts = map[string]bool{
 	".eot":   true,
 }
 
+// staticImmutableRE matches content-hashed filenames — name.<12-64 hex>.ext
+// (the vite/webpack convention). Such files never change in place, so they
+// get a year of immutable freshness. None ship today; the rule is in place
+// for when the asset pipeline starts fingerprinting.
+var staticImmutableRE = regexp.MustCompile(`\.[0-9a-f]{12,64}\.[A-Za-z0-9]+$`)
+
+// staticFreshness returns the Cache-Control for a static asset path:
+//   - content-hashed names           -> immutable for a year
+//   - images/fonts (rarely churn)    -> 7 days
+//   - css/js (edited in place today) -> 1 hour
+//
+// Nothing is content-hashed yet, so the non-immutable values are deliberately
+// modest: http.FileServer also emits Last-Modified/ETag, so once max-age
+// expires the browser revalidates and gets a cheap 304 instead of a full
+// body ("revalidation-friendly" per the plan).
+func staticFreshness(path string) string {
+	if staticImmutableRE.MatchString(path) {
+		return "public, max-age=31536000, immutable"
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico",
+		".woff", ".woff2", ".ttf", ".eot":
+		return "public, max-age=604800"
+	default: // .css, .js
+		return "public, max-age=3600"
+	}
+}
+
 // staticAssetServer serves static assets from dir but refuses any file whose
 // extension is not in staticAssetExts. This keeps the internal/web template
 // sources (base.html, book-detail.html, …) and any directory listing from
 // being exposed under /static/*, while still serving the real assets
 // (tailwind.css, styles.css, and any future images/fonts).
+//
+// E6: every served asset gets an explicit Cache-Control (see
+// staticFreshness). It is set before delegating to the file server so even
+// 304 revalidation responses carry the freshness policy.
 func staticAssetServer(dir string) http.Handler {
 	fileServer := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -318,6 +351,7 @@ func staticAssetServer(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("Cache-Control", staticFreshness(r.URL.Path))
 		fileServer.ServeHTTP(w, r)
 	})
 }

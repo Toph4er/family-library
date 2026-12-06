@@ -122,3 +122,30 @@ func TestRouter_BookSearchRequiresSessionAuth(t *testing.T) {
 		t.Fatalf("GET /books/search anonymous: expected redirect to /login, got %q", loc)
 	}
 }
+
+// TestStaticAssetServer_CacheControl pins E6: served assets carry an
+// explicit Cache-Control - modest max-age for the un-hashed css in use,
+// immutable for content-hashed names, and revalidation metadata intact.
+func TestStaticAssetServer_CacheControl(t *testing.T) {
+	h := staticAssetServer(webDir)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/styles.css", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=3600" {
+		t.Errorf("Cache-Control for un-hashed css = %q, want %q", cc, "public, max-age=3600")
+	}
+	if rec.Header().Get("Last-Modified") == "" && rec.Header().Get("ETag") == "" {
+		t.Error("expected Last-Modified or ETag for revalidation")
+	}
+
+	// Unit the freshness classifier itself (no hashed files ship on disk).
+	if got := staticFreshness("tailwind.ab12cd34ef56.css"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("content-hashed file = %q, want immutable year", got)
+	}
+	if got := staticFreshness("cover.png"); got != "public, max-age=604800" {
+		t.Errorf("image = %q, want 7d", got)
+	}
+}
