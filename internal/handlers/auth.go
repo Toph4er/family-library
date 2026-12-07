@@ -162,7 +162,9 @@ func HTMLLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 				JSONResponse(w, apiErr.Code, map[string]string{"error": apiErr.Message})
 				return
 			}
-			JSONError(w, r, http.StatusInternalServerError, "Internal server error")
+			// Non-auth errors (db failures, session-save failures) are real
+			// internal faults: log the cause, keep the response generic.
+			JSONErrorErr(w, r, http.StatusInternalServerError, "Internal server error", err)
 			return
 		}
 
@@ -204,7 +206,9 @@ func HTMLGuestLoginHandler(authSvc *auth.Auth) http.HandlerFunc {
 				JSONResponse(w, apiErr.Code, map[string]string{"error": apiErr.Message})
 				return
 			}
-			JSONError(w, r, http.StatusInternalServerError, "Internal server error")
+			// Same treatment as admin login above: log the cause, keep the
+			// response generic.
+			JSONErrorErr(w, r, http.StatusInternalServerError, "Internal server error", err)
 			return
 		}
 

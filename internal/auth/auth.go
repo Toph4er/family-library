@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -70,15 +71,42 @@ func (a *Auth) Store() *sessions.CookieStore {
 // the CSRF middleware and an auth handler touch the session.
 // GetSession retrieves the request's session: the one shared via context by
 // the CSRF middleware when present, else loaded fresh from the cookie store.
+//
+// An undecodable cookie — corrupted, expired at codec level, or minted under
+// a previous cookie-key derivation (every cookie issued before B5 changed the
+// key derivation) — is treated as a NEW session rather than propagated as an
+// error. gorilla hands back a blank, fully usable session alongside the
+// decode error; callers' normal Save path then mints a fresh cookie that
+// overwrites the stale one (same name/path, so the browser replaces it — no
+// separate MaxAge=-1 purge is needed; a second Set-Cookie would only be
+// overwritten by the fresh value anyway).
+//
+// Propagating the decode error instead was the prod lockout loop: Login and
+// GuestLogin 500'd on the undecodable cookie *without ever setting a new
+// one*, so the browser kept re-sending the cookie it was being punished for.
+// The decode failure is logged at warn level with the underlying err so the
+// recovery stays diagnosable.
 func (a *Auth) GetSession(r *http.Request) (*sessions.Session, error) {
-	return a.getSession(r)
-}
-
-func (a *Auth) getSession(r *http.Request) (*sessions.Session, error) {
 	if s := middleware.GetSessionFromContext(r); s != nil {
 		return s, nil
 	}
-	return a.store.Get(r, SessionID)
+	session, err := a.store.Get(r, SessionID)
+	if err != nil {
+		if session == nil {
+			// Defensive: CookieStore.New always hands back a blank session
+			// with a decode error; the only nil-session path is an invalid
+			// cookie name, which SessionID never trips. If that ever changes,
+			// fail loudly instead of nil-dereferencing.
+			return nil, err
+		}
+		slog.Warn("auth: undecodable session cookie, starting new session",
+			"cookie", SessionID, "err", err)
+	}
+	return session, nil
+}
+
+func (a *Auth) getSession(r *http.Request) (*sessions.Session, error) {
+	return a.GetSession(r)
 }
 
 // HashPassword hashes a password using bcrypt
