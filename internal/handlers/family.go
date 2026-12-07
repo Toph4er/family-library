@@ -18,8 +18,6 @@ import (
 // modal adds a custom option when the stored relation isn't on it).
 var familyRelationOptions = []string{"Mom", "Dad", "Daughter", "Son", "Grandma", "Grandpa", "Sister", "Brother", "Aunt", "Uncle", "Other"}
 
-const familyMemberColumns = `id, name, relation, created_at, updated_at`
-
 // --- HTMX HTML Handlers ---
 
 // HTMLFamilyMemberFormHandler returns a modal HTML fragment for adding/editing a family member.
