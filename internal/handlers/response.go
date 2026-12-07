@@ -21,6 +21,12 @@ func JSONError(w http.ResponseWriter, r *http.Request, status int, message strin
 	weberr.JSONError(w, r, status, message)
 }
 
+// JSONErrorErr is JSONError plus the underlying cause logged (slog attr
+// "err") on 5xx; client-facing message unchanged. See weberr.JSONErrorErr.
+func JSONErrorErr(w http.ResponseWriter, r *http.Request, status int, message string, err error) {
+	weberr.JSONErrorErr(w, r, status, message, err)
+}
+
 // HTMLResponse sends a success HTML fragment with the given status code.
 func HTMLResponse(w http.ResponseWriter, status int, body string) {
 	weberr.HTMLResponse(w, status, body)

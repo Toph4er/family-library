@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"html/template"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -346,8 +345,9 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 			SafeFTS5Query(q),
 		)
 		if err != nil {
-			log.Printf("book search query failed: %v", err)
-			weberr.JSONError(w, r, http.StatusInternalServerError, "internal server error")
+			// Cause goes into the log as slog attr "err" (replaces the old
+			// hand-rolled log.Printf; weberr is the single 5xx log surface).
+			weberr.JSONErrorErr(w, r, http.StatusInternalServerError, "internal server error", err)
 			return
 		}
 		defer rows.Close()

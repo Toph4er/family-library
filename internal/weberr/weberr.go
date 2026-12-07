@@ -13,7 +13,8 @@
 //   - HTMLResponseDeleted: 200 empty body for hx-swap="outerHTML" row deletes.
 //   - HTMLResponseNoBody: status-only HTML response (e.g. after HX-Redirect).
 //   - HTMLServerError: log + 500 with no body (HTMX ignores 4xx/5xx bodies).
-//   - JSONResponse / JSONError: the JSON API variants.
+//   - JSONResponse / JSONError: the JSON API variants. JSONErrorErr attaches
+//     the underlying cause (slog attr "err") to the 5xx log line.
 package weberr
 
 import (
@@ -33,6 +34,22 @@ func JSONResponse(w http.ResponseWriter, status int, data interface{}) {
 // JSONError sends a JSON error response. Logs 5xx errors with request context.
 func JSONError(w http.ResponseWriter, r *http.Request, status int, message string) {
 	logServerError(r, status, message)
+	JSONResponse(w, status, map[string]interface{}{
+		"success": false,
+		"error":   message,
+	})
+}
+
+// JSONErrorErr is JSONError with the underlying cause attached to the 5xx log
+// line as slog attr "err". Use it wherever an internal error is the terminal
+// reason for a 500, so the server log keeps a trail; the client still
+// receives only the generic message — internal details must never cross the
+// response boundary.
+func JSONErrorErr(w http.ResponseWriter, r *http.Request, status int, message string, err error) {
+	if status >= 500 {
+		slog.Error("server error", "method", r.Method, "path", r.URL.Path, "status", status,
+			"message", message, "err", err)
+	}
 	JSONResponse(w, status, map[string]interface{}{
 		"success": false,
 		"error":   message,
