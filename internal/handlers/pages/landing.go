@@ -2,9 +2,10 @@ package pages
 
 import (
 	"database/sql"
-	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"net/http"
+
+	"github.com/Toph4er/family-library/internal/webtpl"
 
 	"github.com/gorilla/sessions"
 )

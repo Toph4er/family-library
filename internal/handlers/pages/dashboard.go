@@ -1,10 +1,11 @@
 package pages
 
 import (
-	"github.com/Toph4er/family-library/internal/weberr"
 	"html/template"
 	"log/slog"
 	"net/http"
+
+	"github.com/Toph4er/family-library/internal/weberr"
 
 	"github.com/gorilla/sessions"
 

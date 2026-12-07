@@ -3,12 +3,13 @@ package tests
 
 import (
 	"encoding/json"
-	"github.com/Toph4er/family-library/internal/handlers"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/Toph4er/family-library/internal/handlers"
 )
 
 // ---------- A10: failed login must be user-visible ----------

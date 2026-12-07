@@ -3,13 +3,14 @@ package pages
 import (
 	"context"
 	"database/sql"
-	"github.com/Toph4er/family-library/internal/weberr"
-	"github.com/Toph4er/family-library/internal/webtpl"
 	"html/template"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/Toph4er/family-library/internal/weberr"
+	"github.com/Toph4er/family-library/internal/webtpl"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/sessions"

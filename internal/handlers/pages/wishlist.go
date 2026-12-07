@@ -2,10 +2,11 @@ package pages
 
 import (
 	"database/sql"
-	"github.com/Toph4er/family-library/internal/weberr"
 	"html/template"
 	"net/http"
 	"strconv"
+
+	"github.com/Toph4er/family-library/internal/weberr"
 
 	"github.com/gorilla/sessions"
 

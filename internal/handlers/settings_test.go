@@ -2,11 +2,12 @@ package handlers
 
 import (
 	"context"
-	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/sessions"

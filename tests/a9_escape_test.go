@@ -2,11 +2,12 @@
 package tests
 
 import (
-	"github.com/Toph4er/family-library/internal/handlers"
-	"github.com/Toph4er/family-library/internal/repository"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Toph4er/family-library/internal/handlers"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // ---------- A9: user/family edit modals must HTML-escape the URL id ----------

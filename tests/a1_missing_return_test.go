@@ -2,14 +2,15 @@
 package tests
 
 import (
-	"github.com/Toph4er/family-library/internal/handlers"
-	"github.com/Toph4er/family-library/internal/repository"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Toph4er/family-library/internal/handlers"
+	"github.com/Toph4er/family-library/internal/repository"
 )
 
 // ---------- A1: missing `return` after generic db.Exec error ----------

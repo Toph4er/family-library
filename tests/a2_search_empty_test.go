@@ -3,12 +3,13 @@ package tests
 
 import (
 	"encoding/json"
-	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	pages "github.com/Toph4er/family-library/internal/handlers/pages"
 )
 
 // ---------- A2: empty-query search must return exactly one JSON body ----------
