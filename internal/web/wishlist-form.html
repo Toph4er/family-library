@@ -230,9 +230,9 @@ function onScanSuccess(decodedText) {
 function initScanner() {
   if (typeof Html5Qrcode === 'undefined') {
     var script = document.createElement('script');
-    script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    script.src = 'https://unpkg.com/html5-qrcode@2.3.9/html5-qrcode.min.js';
     // SRI pin: reject the library if its content hash changes.
-    script.integrity = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
+    script.integrity = 'sha384-8GEJdirt7OvFgxhruTRoBm/DjHR65UAExCYejP7ePTa5Pk+iF2/UNJdpS4sZvmLj';
     script.crossOrigin = 'anonymous';
     script.onload = function() { startScanner(); };
     script.onerror = function() {
