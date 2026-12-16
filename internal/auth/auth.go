@@ -121,6 +121,17 @@ func CheckPassword(password, hash string) bool {
 	return err == nil
 }
 
+// dummyPasswordHash is a package-level bcrypt hash of a fixed string, used by
+// Login to spend an equivalent bcrypt comparison when the username is unknown
+// (timing equalizer). No real user hash can ever match it.
+var dummyPasswordHash = func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte("timing-equalizer"), bcrypt.DefaultCost)
+	if err != nil {
+		panic("auth: failed to generate dummy password hash: " + err.Error())
+	}
+	return h
+}()
+
 // Login authenticates an admin user and creates a session
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password string) (*User, error) {
 	var user User
@@ -131,6 +142,11 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, username, password 
 	).Scan(&user.ID, &user.Username, &user.PasswordHash, &user.Role, &user.DisplayName, &user.CreatedAt, &user.UpdatedAt, &user.TokenVersion)
 
 	if errors.Is(err, sql.ErrNoRows) {
+		// Timing equalizer: run a bcrypt comparison against a dummy hash so
+		// unknown usernames and wrong passwords take the same bcrypt-sized
+		// path — response latency must not reveal whether the username
+		// exists. The result is discarded; the returned error is unchanged.
+		_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
