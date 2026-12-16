@@ -289,6 +289,8 @@ func HTMLCreateReadingLogHandler(db *sql.DB, readingLogRepo repository.ReadingLo
 
 		// Parse read_at — datetime-local inputs are always in the user's local time.
 		// We parse them as local time, then convert to UTC for storage.
+		// An unparseable non-empty value is rejected (400); a blank value
+		// keeps the "now" default.
 		readAt := strings.TrimSpace(r.FormValue("read_at"))
 		if readAt != "" {
 			// datetime-local format: 2006-01-02T15:04
@@ -297,10 +299,12 @@ func HTMLCreateReadingLogHandler(db *sql.DB, readingLogRepo repository.ReadingLo
 				// Try full format: 2006-01-02 15:04:05
 				t, err = time.ParseInLocation("2006-01-02 15:04:05", readAt, time.Local)
 				if err != nil {
-					readAt = time.Now().UTC().Format("2006-01-02 15:04:05")
-				} else {
-					readAt = t.UTC().Format("2006-01-02 15:04:05")
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid read date")))
+					return
 				}
+				readAt = t.UTC().Format("2006-01-02 15:04:05")
 			} else {
 				readAt = t.UTC().Format("2006-01-02 15:04:05")
 			}
@@ -551,17 +555,22 @@ func HTMLUpdateReadingLogHandler(readingLogRepo repository.ReadingLogRepository)
 			endPage = nil
 		}
 
-		// Parse read_at — same UTC conversion logic as create
+		// Parse read_at — same UTC conversion logic as create. An
+		// unparseable non-empty value is rejected (400); a blank value
+		// leaves readAt empty so the repository leaves the stored value
+		// unchanged.
 		readAt := strings.TrimSpace(r.FormValue("read_at"))
 		if readAt != "" {
 			t, err := time.ParseInLocation("2006-01-02T15:04", readAt, time.Local)
 			if err != nil {
 				t, err = time.ParseInLocation("2006-01-02 15:04:05", readAt, time.Local)
 				if err != nil {
-					readAt = time.Now().UTC().Format("2006-01-02 15:04:05")
-				} else {
-					readAt = t.UTC().Format("2006-01-02 15:04:05")
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid read date")))
+					return
 				}
+				readAt = t.UTC().Format("2006-01-02 15:04:05")
 			} else {
 				readAt = t.UTC().Format("2006-01-02 15:04:05")
 			}
