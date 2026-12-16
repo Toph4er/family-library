@@ -125,7 +125,7 @@ func NewRouter(database *sql.DB, authSvc *auth.Auth, cfg *RouterConfig) http.Han
 	// Logout is a state-changing operation → POST + CSRF (A6). GET /logout
 	// now 405s via chi's method routing.
 	r.Post("/logout", csrf(handlers.RenderLogoutSuccess(cfg.Templates["logout"], database, authSvc)).ServeHTTP)
-	r.Get("/dashboard", guardAuth(pages.RenderDashboardPage(cfg.Templates["dashboard"], services.NewDashboardService(database), authSvc.Store(), auth.SessionID)))
+	r.Get("/dashboard", guardAuth(pages.RenderDashboardPage(cfg.Templates["dashboard"], database, services.NewDashboardService(database), authSvc.Store(), auth.SessionID)))
 
 	// -- HTMX UI routes (form-encoded, return HTML fragments or HX-Redirect) --
 	r.Post("/auth/login", handlers.HTMLLoginHandler(authSvc))

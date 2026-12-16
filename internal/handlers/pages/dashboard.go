@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"database/sql"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -13,9 +14,9 @@ import (
 )
 
 // RenderDashboardPage renders the dashboard page (auth required).
-func RenderDashboardPage(tmpl *template.Template, dashSvc *services.DashboardService, store *sessions.CookieStore, sessionName string) http.HandlerFunc {
+func RenderDashboardPage(tmpl *template.Template, db *sql.DB, dashSvc *services.DashboardService, store *sessions.CookieStore, sessionName string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		base := buildBaseContext(r, store, sessionName, nil) // theme loaded via middleware path for protected routes
+		base := buildBaseContext(r, store, sessionName, db)
 		ctx := pageContext{BaseContext: base}
 
 		if !ctx.IsAuthenticated {
