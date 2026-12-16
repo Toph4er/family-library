@@ -70,7 +70,7 @@ family-library/
 
 ### Prerequisites
 
-- Go 1.27.4+
+- Go 1.27.5+
 - Node.js 20+ (for Tailwind CSS build)
 - Docker + Docker Compose
 

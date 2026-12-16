@@ -31,11 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - name: go mod download (retry x3, as in GitLab pipeline)
         run: |
           for i in 1 2 3; do
@@ -74,7 +74,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Compute short SHA (mirrors $CI_COMMIT_SHORT_SHA)
         id: sha
         run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
@@ -101,7 +101,7 @@ jobs:
     needs: test
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # Trivy pin v0.77.0 — bump both CI trivy pins together (also in .gitlab-ci.yml trivy-scan).
       - name: Install Trivy (pinned v0.77.0)
         run: |
@@ -120,11 +120,11 @@ jobs:
     needs: test
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       # gosec v2.30.0 bundles x/tools v0.52.0 (go1.27.x export-data V5 capable) — the x/tools build override added for v2.29.0 is no longer needed
       - name: Install gosec (pinned, built from source — same as the GitLab job)
         run: |
@@ -149,13 +149,13 @@ jobs:
     needs: test
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - name: Install govulncheck (pinned, same version as the GitLab job)
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
       - name: go mod download (retry x3)
         run: |
           for i in 1 2 3; do
@@ -167,20 +167,20 @@ jobs:
         run: govulncheck ./...
 
   # ---- Stage: security (was: golangci-lint) ----
-  # .golangci.yml is v2-format (migrated 2026-08-26); golangci-lint-action@v9 v2.15 passes.
+  # .golangci.yml is v2-format (migrated 2026-08-26); golangci-lint-action@v9 v2.16 passes.
   golangci-lint:
     name: golangci-lint
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15
+          version: v2.16.0
           args: ./...
