@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/Toph4er/family-library/internal/models"
@@ -87,11 +88,16 @@ func (r *sqliteSettingsRepository) GetValueOrDefault(ctx context.Context, key, f
 // empty, or malformed — the show-all convention the rest of the app uses.
 func (r *sqliteSettingsRepository) GuestVisibility(ctx context.Context) (map[string]bool, error) {
 	s, err := r.GetByKey(ctx, "default_guest_visibility")
-	if err == sql.ErrNoRows || s == nil {
-		return nil, nil
-	}
 	if err != nil {
+		// GetByKey wraps its errors ("get setting ..."), so the absent-key
+		// case must be compared with errors.Is, not ==.
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
 		return nil, err
+	}
+	if s == nil {
+		return nil, nil
 	}
 	if s.Value == "" {
 		return nil, nil
@@ -107,7 +113,10 @@ func (r *sqliteSettingsRepository) GuestVisibility(ctx context.Context) (map[str
 // default_guest_visibility blob and writes it back (the settings-page
 // checkbox handler). Missing/malformed current blob starts from empty.
 func (r *sqliteSettingsRepository) UpdateGuestVisibility(ctx context.Context, field string, visible bool) error {
-	current, _ := r.GuestVisibility(ctx)
+	current, err := r.GuestVisibility(ctx)
+	if err != nil {
+		return fmt.Errorf("read guest visibility: %w", err)
+	}
 	if current == nil {
 		current = map[string]bool{}
 	}
