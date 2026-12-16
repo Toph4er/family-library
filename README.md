@@ -113,6 +113,7 @@ The Dockerfile uses a three-stage build:
 | `ADMIN_PASSWORD` | No | Initial admin password (seeded on first run) |
 | `GUEST_PASSWORD` | No | Shared guest password (stored hashed in settings). Configured **only** via this env var — there is no in-app editor; it is re-applied from the environment on every container start, so change it by updating `.env` and restarting |
 | `HOST_PORT` | No | Host port published by `compose.local.yaml` (default: `8080`) — the app always listens on `8080` inside the container |
+| `PORT` | No | Port the server listens on (default: `8080`) — read at startup; the compose files pin the in-container port to `8080` |
 | `DATABASE_PATH` | No | SQLite database path (default: `/app/data/library.db`) |
 | `LOG_LEVEL` | No | Logging level: `debug`, `info`, `warn`, `error` (default: `info`) |
 | `CORS_ORIGIN` | No | Allowed CORS origin (default: `https://example.com`) |
@@ -227,7 +228,7 @@ A GitLab CI pipeline is included (`.gitlab-ci.yml`) for automated testing, build
 
 1. **Test** — `go vet` + `go test` with coverage (15% minimum threshold)
 2. **Build** — Multi-stage Docker build and push to registry
-3. **Security** — Trivy filesystem scan, `gosec` static analysis, `golangci-lint`
+3. **Security** — Trivy filesystem scan, `gosec` static analysis, `golangci-lint`, `govulncheck`
 4. **Deploy** — Pull latest image, start container, health check, and automatic rollback on failure
 
 ## Disclosures
