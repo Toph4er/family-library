@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -154,12 +156,21 @@ func TestStaticAssetServer_CacheControl(t *testing.T) {
 // global SecurityHeaders middleware: it Sets Cache-Control: no-store on
 // every response, and staticAssetServer must overwrite it with the asset's
 // freshness policy — otherwise /static/* assets would be uncached.
+//
+// The fixture lives in a t.TempDir rather than ../web: tailwind.css is a
+// build-time artifact (gitignored) and absent from a clean CI checkout,
+// which 404s the request there.
 func TestStaticAssetServer_OverridesNoStore(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "styles.css"), []byte("body{}\n"), 0o600); err != nil {
+		t.Fatalf("write css fixture: %v", err)
+	}
+
 	rec := httptest.NewRecorder()
 	rec.Header().Set("Cache-Control", "no-store") // what SecurityHeaders leaves behind
-	staticAssetServer(webDir).ServeHTTP(rec, httptest.NewRequest("GET", "/tailwind.css", nil))
+	staticAssetServer(dir).ServeHTTP(rec, httptest.NewRequest("GET", "/styles.css", nil))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for /tailwind.css, got %d", rec.Code)
+		t.Fatalf("expected 200 for /styles.css, got %d", rec.Code)
 	}
 	if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=3600" {
 		t.Errorf("Cache-Control = %q, want %q (must overwrite the global no-store)", cc, "public, max-age=3600")
