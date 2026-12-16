@@ -202,6 +202,7 @@ type UpdateBookRequest struct {
 	CoverImageURL     *string `json:"cover_image_url"`
 	CoverSource       *string `json:"cover_source"`
 	DeweyDecimalClass *string `json:"dewey_decimal_class"`
+	Description       *string `json:"description"`
 	AgeRange          *string `json:"age_range"`
 	Series            *string `json:"series"`
 	Language          *string `json:"language"`

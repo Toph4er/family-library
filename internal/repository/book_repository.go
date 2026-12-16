@@ -22,11 +22,12 @@ func NewBookRepository(database *sql.DB) BookRepository {
 
 // Create inserts a new book into the database.
 func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) error {
-	query := `INSERT INTO books (isbn, title, subtitle, authors, illustrators, publisher, 
+	query := `INSERT INTO books (isbn, title, subtitle, authors, illustrators, publisher,
 		publication_year, page_count, book_type, reading_levels, genres, themes, awards,
 		gift_from, gift_relationship, date_received, condition, location, notes, child_rating,
-		quantity, read_count, last_read_date, cover_image_url, cover_source, dewey_decimal_class, 
-		language, subject_places, subject_people, subject_times, series, age_range) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		quantity, read_count, last_read_date, cover_image_url, cover_source, guest_visible_fields,
+		dewey_decimal_class, language, subject_places, subject_people, subject_times, series,
+		age_range, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 	result, err := r.db.ExecContext(ctx, query,
 		db.StrToNullString(book.ISBN), book.Title, db.StrToNullString(book.Subtitle),
@@ -38,17 +39,18 @@ func (r *sqliteBookRepository) Create(ctx context.Context, book *models.Book) er
 		db.StrToNullString(book.GiftFrom), db.StrToNullString(book.GiftRelationship),
 		db.StrToNullString(book.DateReceived), db.StrToNullString(book.Condition),
 		db.StrToNullString(book.Location), db.StrToNullString(book.Notes),
-		db.IntToNullInt64(book.ChildRating), book.Quantity, 0, nil,
+		db.IntToNullInt64(book.ChildRating), nil,
 		nil, func() string {
 			if book.CoverSource != nil && *book.CoverSource != "" {
 				return *book.CoverSource
 			}
 			return "none"
 		}(),
+		book.GuestVisibleFields,
 		db.StrToNullString(book.DeweyDecimalClass), db.StrToNullString(book.Language),
 		db.StrToNullString(book.SubjectPlaces), db.StrToNullString(book.SubjectPeople),
 		db.StrToNullString(book.SubjectTimes), db.StrToNullString(book.Series),
-		db.StrToNullString(book.AgeRange),
+		db.StrToNullString(book.AgeRange), db.StrToNullString(book.Description),
 	)
 
 	if err != nil {
@@ -208,6 +210,10 @@ func (r *sqliteBookRepository) UpdatePartial(ctx context.Context, id int64, inpu
 	if input.DeweyDecimalClass != nil {
 		sets = append(sets, "dewey_decimal_class = ?")
 		args = append(args, db.StrToNullString(input.DeweyDecimalClass))
+	}
+	if input.Description != nil {
+		sets = append(sets, "description = ?")
+		args = append(args, db.StrToNullString(input.Description))
 	}
 	if input.AgeRange != nil {
 		sets = append(sets, "age_range = ?")
