@@ -2,8 +2,10 @@
 package tests
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +19,17 @@ import (
 // client IP is the CF-Connecting-IP header — the real visitor IP that
 // Cloudflare sets unconditionally and nginx forwards — never the
 // attacker-controlled X-Real-IP / True-Client-IP / X-Forwarded-For headers.
+
+// uniqueVisitorIP returns a fresh TEST-NET-3 address per invocation so that
+// repeated runs (go test -count=2) never collide with buckets left over in
+// the package-global limiter store from a previous invocation (entries live
+// ~1h). The per-test distinct-slot semantics are unchanged.
+var visitorIPCounter atomic.Uint64
+
+func uniqueVisitorIP() string {
+	n := visitorIPCounter.Add(1)
+	return fmt.Sprintf("203.0.113.%d", 1+n)
+}
 
 // TestClientIP_UsesCFConnectingIP verifies that the rate-limit key is taken
 // from CF-Connecting-IP when present, and that spoofed X-Real-IP /
@@ -94,7 +107,7 @@ func TestClientIP_FallsBackToRemoteAddr(t *testing.T) {
 // 9 POSTs + an OPTIONS + a 10th POST must pass (the 11th is then throttled).
 // If OPTIONS were counted, the 10th POST would already be throttled.
 func TestRateLimiter_OptionsPreflightNotCounted(t *testing.T) {
-	const visitor = "198.51.100.203"
+	visitor := uniqueVisitorIP()
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.ClientIPFromHeader("CF-Connecting-IP"))
@@ -138,8 +151,8 @@ func TestRateLimiter_OptionsPreflightNotCounted(t *testing.T) {
 // which can never match — so API auth routes silently got the general
 // limiter (~1 request/600ms) instead.
 func TestRateLimiter_APIAuthStrictLimit(t *testing.T) {
-	const strictVisitor = "198.51.100.204"  // → /api/v1/auth/login
-	const generalVisitor = "198.51.100.205" // → /api/v1/other
+	strictVisitor := uniqueVisitorIP()  // → /api/v1/auth/login
+	generalVisitor := uniqueVisitorIP() // → /api/v1/other
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.ClientIPFromHeader("CF-Connecting-IP"))
@@ -192,12 +205,12 @@ func TestRateLimiter_APIAuthStrictLimit(t *testing.T) {
 //     as independent buckets, and
 //   - a single visitor that exceeds the burst still gets 429s.
 //
-// We use visitor IPs (198.51.100.201/202) that no other test touches, so the
-// shared limiter store stays isolated to this test. The auth burst is 10, so
+// We use per-invocation unique visitor IPs, so the shared limiter store
+// stays isolated across runs (go test -count=2). The auth burst is 10, so
 // 12 requests from one visitor yield exactly 10 OK + 2 throttled.
 func TestRateLimiter_PerVisitorBuckets(t *testing.T) {
-	const visitorA = "198.51.100.201"
-	const visitorB = "198.51.100.202"
+	visitorA := uniqueVisitorIP()
+	visitorB := uniqueVisitorIP()
 	const sharedPeer = "192.0.2.60"
 
 	r := chi.NewRouter()
