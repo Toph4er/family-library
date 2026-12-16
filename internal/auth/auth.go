@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -108,6 +109,15 @@ func (a *Auth) GetSession(r *http.Request) (*sessions.Session, error) {
 func (a *Auth) getSession(r *http.Request) (*sessions.Session, error) {
 	return a.GetSession(r)
 }
+
+// MinPasswordLength is the minimum number of characters a password may have.
+// It is enforced on every password-set path (user create/update handlers and
+// the admin/guest seeding below) so a minimum of 8 can't be bypassed on one.
+const MinPasswordLength = 8
+
+// ErrPasswordTooShort is returned when a password does not meet
+// MinPasswordLength.
+var ErrPasswordTooShort = errors.New("password must be at least 8 characters")
 
 // HashPassword hashes a password using bcrypt
 func HashPassword(password string) (string, error) {
@@ -338,6 +348,14 @@ func (a *Auth) SeedAdminUser(ctx context.Context, username, password string) err
 		return nil // Admin already exists
 	}
 
+	// Hard failure for the admin seed: a short ADMIN_PASSWORD means the
+	// operator is configuring a weak credential on a fresh install, and
+	// server.go exits on any seeding error — refusing to boot is the safe
+	// mode here (unlike guest, see SeedGuestPassword).
+	if len(password) < MinPasswordLength {
+		return fmt.Errorf("ADMIN_PASSWORD too short: %w", ErrPasswordTooShort)
+	}
+
 	hash, err := HashPassword(password)
 	if err != nil {
 		return err
@@ -358,6 +376,14 @@ func (a *Auth) SeedAdminUser(ctx context.Context, username, password string) err
 // for this setting; generic settings updates to guest_password_hash are
 // blocked (see pages.SensitiveKeys).
 func (a *Auth) SeedGuestPassword(ctx context.Context, password string) error {
+	// Soft failure: guest access is optional, and refusing to boot over a
+	// weak GUEST_PASSWORD would take down the whole app. Warn and keep the
+	// previous hash instead (server.go exits on any returned error).
+	if len(password) < MinPasswordLength {
+		slog.Warn("GUEST_PASSWORD is shorter than the minimum length; skipping guest password seeding",
+			"min_length", MinPasswordLength)
+		return nil
+	}
 	hash, err := HashPassword(password)
 	if err != nil {
 		return err

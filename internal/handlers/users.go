@@ -126,6 +126,12 @@ func HTMLCreateUserHandler(userRepo repository.UserRepository) http.HandlerFunc 
 			_, _ = w.Write([]byte(HTMLResponseMessageBody("Password is required")))
 			return
 		}
+		if len(password) < auth.MinPasswordLength {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Password must be at least 8 characters")))
+			return
+		}
 
 		hash, err := auth.HashPassword(password)
 		if err != nil {
@@ -201,6 +207,16 @@ func HTMLUpdateUserHandler(userRepo repository.UserRepository) http.HandlerFunc 
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(HTMLResponseMessageBody("No fields to update")))
+			return
+		}
+
+		// Same minimum as the create path: a non-blank password means "set a
+		// new password", and it must satisfy the policy before anything is
+		// written.
+		if password != "" && len(password) < auth.MinPasswordLength {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Password must be at least 8 characters")))
 			return
 		}
 

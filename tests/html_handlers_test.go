@@ -691,7 +691,7 @@ func TestHTMLCreateUserHandler_DuplicateUsername(t *testing.T) {
 
 	form := url.Values{}
 	form.Set("username", "admin") // Already exists
-	form.Set("password", "pass123")
+	form.Set("password", "pass1234")
 	form.Set("role", "admin")
 
 	req := httptest.NewRequest("POST", "/settings/users", strings.NewReader(form.Encode()))
@@ -707,6 +707,103 @@ func TestHTMLCreateUserHandler_DuplicateUsername(t *testing.T) {
 
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected status 409, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestHTMLCreateUserHandler_PasswordTooShort verifies the minimum-password
+// policy: a 7-character password is rejected with 400 and no user is created,
+// while an 8-character password succeeds.
+func TestHTMLCreateUserHandler_PasswordTooShort(t *testing.T) {
+	env := setupTestEnv(t)
+
+	r := buildAdminHTMLRouter(t, env, "POST", "/settings/users", handlers.HTMLCreateUserHandler(repository.NewUserRepository(env.db)))
+	cookie := loginAndGetCookie(t, env)
+
+	// 7 characters: rejected.
+	form := url.Values{}
+	form.Set("username", "shortpw")
+	form.Set("password", "abc1234")
+	req := httptest.NewRequest("POST", "/settings/users", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", cookie)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("7-char password: expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "at least 8 characters") {
+		t.Errorf("7-char password: expected minimum-length message, got %s", rec.Body.String())
+	}
+	var count int
+	if err := env.db.QueryRow("SELECT COUNT(*) FROM users WHERE username = ?", "shortpw").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("rejected request must not create a user, got %d", count)
+	}
+
+	// Exactly 8 characters: accepted.
+	form.Set("username", "minpw")
+	form.Set("password", "abcd1234")
+	req = httptest.NewRequest("POST", "/settings/users", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", cookie)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("8-char password: expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := env.db.QueryRow("SELECT COUNT(*) FROM users WHERE username = ?", "minpw").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("expected 1 user created, got %d", count)
+	}
+}
+
+// TestHTMLUpdateUserHandler_PasswordTooShort verifies the reset path enforces
+// the same minimum: a 7-character password is rejected with 400 and the stored
+// hash is untouched.
+func TestHTMLUpdateUserHandler_PasswordTooShort(t *testing.T) {
+	env := setupTestEnv(t)
+
+	hash, err := auth.HashPassword("currentpw1")
+	if err != nil {
+		t.Fatalf("failed to hash current password: %v", err)
+	}
+	res, err := env.db.Exec(
+		"INSERT INTO users (username, password_hash, role) VALUES (?, ?, 'admin')",
+		"shortreset", hash,
+	)
+	if err != nil {
+		t.Fatalf("failed to insert user: %v", err)
+	}
+	id, _ := res.LastInsertId()
+
+	form := url.Values{}
+	form.Set("password", "abc1234")
+	req := httptest.NewRequest("PUT", "/settings/users/"+fmt.Sprintf("%d", id), strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	r := buildAdminHTMLRouter(t, env, "PUT", "/settings/users/{id}", handlers.HTMLUpdateUserHandler(repository.NewUserRepository(env.db)))
+	cookie := loginAndGetCookie(t, env)
+	req.Header.Set("Cookie", cookie)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("7-char password: expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "at least 8 characters") {
+		t.Errorf("7-char password: expected minimum-length message, got %s", rec.Body.String())
+	}
+
+	var currentHash string
+	if err := env.db.QueryRow("SELECT password_hash FROM users WHERE id = ?", id).Scan(&currentHash); err != nil {
+		t.Fatal(err)
+	}
+	if currentHash != hash {
+		t.Fatal("rejected reset must leave password_hash unchanged")
 	}
 }
 
