@@ -391,33 +391,6 @@ func (r *sqliteBookRepository) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// GetDistinctTags returns unique values from a JSON array column.
-func (r *sqliteBookRepository) GetDistinctTags(ctx context.Context, column string) ([]string, error) {
-	//#nosec G202 -- column is a hardcoded field name from callers (tags, series, etc.), not user input
-	query := `SELECT DISTINCT value FROM books, json_each(books.` + column + `) WHERE value IS NOT NULL AND value != '' ORDER BY value COLLATE NOCASE`
-
-	rows, err := r.db.QueryContext(ctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("get distinct tags: %w", err)
-	}
-	defer rows.Close()
-
-	var tags []string
-	for rows.Next() {
-		var tag string
-		if err := rows.Scan(&tag); err != nil {
-			return nil, fmt.Errorf("scan tag: %w", err)
-		}
-		tags = append(tags, tag)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("tags iteration: %w", err)
-	}
-
-	return tags, nil
-}
-
 // scanBookRows scans a query's rows into a slice of models.Book using the
 // shared db.ScanBook scanner (the sqlx-free replacement for SelectContext).
 func scanBookRows(rows *sql.Rows, books *[]models.Book) error {

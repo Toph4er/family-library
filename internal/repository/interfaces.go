@@ -16,7 +16,6 @@ type BookRepository interface {
 	List(ctx context.Context, filter string, page, perPage int) ([]models.Book, int, error)
 	Search(ctx context.Context, query string, fields []string, page, perPage int) ([]models.Book, int, error)
 	Delete(ctx context.Context, id int64) error
-	GetDistinctTags(ctx context.Context, column string) ([]string, error)
 }
 
 // WishlistRepository handles all database operations for wishlist items.
