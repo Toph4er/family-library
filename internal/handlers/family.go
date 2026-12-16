@@ -158,6 +158,12 @@ func HTMLUpdateFamilyMemberHandler(familyRepo repository.FamilyMemberRepository)
 
 		err = familyRepo.Update(r.Context(), id, name, relation)
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(HTMLResponseMessageBody("Family member not found")))
+				return
+			}
 			HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to update family member")
 			return
 		}
