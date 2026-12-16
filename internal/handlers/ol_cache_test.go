@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -170,6 +172,8 @@ func TestCachedFetchFromOpenLibrary_FreshCache(t *testing.T) {
 
 // TestCachedFetchFromOpenLibrary_MissWithNoNetwork verifies that a cache miss
 // when the API is unreachable returns an error (not a nil book silently).
+// The API is simulated with an httptest server that always fails the
+// connection, so the test never touches the real openlibrary.org.
 func TestCachedFetchFromOpenLibrary_MissWithNoNetwork(t *testing.T) {
 	database, err := db.Open(":memory:")
 	if err != nil {
@@ -188,15 +192,26 @@ func TestCachedFetchFromOpenLibrary_MissWithNoNetwork(t *testing.T) {
 		t.Fatalf("failed to create cache table: %v", err)
 	}
 
-	// Non-existent ISBN — no cache entry.
+	// Point olConfig at a server whose handler closes connections abruptly.
+	origBaseURL := olConfig.BaseURL
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Hijack and close without a response — simulates an unreachable API.
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	defer server.Close()
+	olConfig.BaseURL = server.URL
+	defer func() { olConfig.BaseURL = origBaseURL }()
+
+	// Non-existent ISBN — no cache entry, and the fetch fails.
 	book, _, err := cachedFetchFromOpenLibrary(context.Background(), database, "0000000000000", false)
-	// We expect either an error (network unavailable) or nil (not found).
-	// Both are acceptable; the key is the function doesn't panic.
-	_ = book
-	_ = err
-	// If we got a book back for a clearly invalid ISBN, something is wrong.
-	if book != nil && book.Title != "" {
-		t.Logf("got a book response for invalid ISBN: %q (may be from real API)", book.Title)
+	if err == nil {
+		t.Fatalf("expected an error when the OL API is unreachable, got book=%v", book)
+	}
+	if book != nil {
+		t.Fatalf("expected nil book on a failed fetch, got %+v", book)
 	}
 }
 
