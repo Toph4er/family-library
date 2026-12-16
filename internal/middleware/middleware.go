@@ -62,6 +62,8 @@ func GetCSPNonce(r *http.Request) string {
 //   - Permissions-Policy
 //   - Cross-Origin-Opener-Policy
 //   - Content-Security-Policy (with per-request nonce for scripts)
+//   - Cache-Control: no-store (the /static route handler overwrites it with
+//     its own freshness policy after this middleware runs)
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
@@ -70,6 +72,11 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", "geolocation=(), camera=(self), microphone=()")
 		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		// App responses (pages, JSON, HTMX fragments) carry session state and
+		// must never be cached; /static/* overwrites this per-route with an
+		// explicit freshness policy (staticAssetServer runs after the global
+		// middleware and Sets the same header).
+		w.Header().Set("Cache-Control", "no-store")
 
 		// Build CSP with per-request nonce for inline scripts.
 		// style-src includes 'unsafe-inline' because inline style= attributes

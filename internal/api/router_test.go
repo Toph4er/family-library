@@ -149,3 +149,19 @@ func TestStaticAssetServer_CacheControl(t *testing.T) {
 		t.Errorf("image = %q, want 7d", got)
 	}
 }
+
+// TestStaticAssetServer_OverridesNoStore pins the interaction with the
+// global SecurityHeaders middleware: it Sets Cache-Control: no-store on
+// every response, and staticAssetServer must overwrite it with the asset's
+// freshness policy — otherwise /static/* assets would be uncached.
+func TestStaticAssetServer_OverridesNoStore(t *testing.T) {
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Cache-Control", "no-store") // what SecurityHeaders leaves behind
+	staticAssetServer(webDir).ServeHTTP(rec, httptest.NewRequest("GET", "/tailwind.css", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /tailwind.css, got %d", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "public, max-age=3600" {
+		t.Errorf("Cache-Control = %q, want %q (must overwrite the global no-store)", cc, "public, max-age=3600")
+	}
+}

@@ -87,6 +87,24 @@ func TestSecurityHeaders_OtherHeaders(t *testing.T) {
 	}
 }
 
+// TestSecurityHeaders_CacheControlNoStore pins the non-static cache policy:
+// app responses (pages, JSON, fragments) carry Cache-Control: no-store so
+// browsers/proxies never persist session-bearing responses. The /static
+// route handler overwrites the header with its own freshness policy after
+// this middleware runs (pinned in internal/api/router_test.go).
+func TestSecurityHeaders_CacheControlNoStore(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
+	h := SecurityHeaders(next)
+
+	for _, path := range []string{"/", "/login", "/books", "/api/v1/books"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("GET %s: Cache-Control = %q, want %q", path, cc, "no-store")
+		}
+	}
+}
+
 // TestRequestLoggerIncludesRequestID pins A5: RequestLogger must log the
 // chi RequestID. The old code read r.Context().Value("request.id"), which
 // never matches chi's untyped context key, so the field was always nil.
