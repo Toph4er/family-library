@@ -341,7 +341,7 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 
 		rows, err := db.QueryContext(
 			r.Context(),
-			"SELECT books.id, books.title, books.authors, books.source FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ? ORDER BY books.title ASC LIMIT 20",
+			"SELECT books.id, books.title, books.authors FROM books_fts JOIN books ON books_fts.rowid = books.id WHERE books_fts MATCH ? ORDER BY books.title ASC LIMIT 20",
 			SafeFTS5Query(q),
 		)
 		if err != nil {
@@ -356,7 +356,7 @@ func BookSearchHandler(db *sql.DB) http.HandlerFunc {
 		for rows.Next() {
 			var b models.Book
 			var authors sql.NullString
-			if err := rows.Scan(&b.ID, &b.Title, &authors, &b.Source); err != nil {
+			if err := rows.Scan(&b.ID, &b.Title, &authors); err != nil {
 				continue
 			}
 			if authors.Valid {

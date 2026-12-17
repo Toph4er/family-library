@@ -36,7 +36,7 @@ func setGuestVisibility(t *testing.T, env *testEnv, blob string) {
 	}
 }
 
-const guestVisHideNotesAuthors = `{"title":true,"subtitle":true,"authors":false,"illustrators":true,"publisher":true,"publication_year":true,"page_count":true,"book_type":true,"reading_levels":true,"genres":true,"themes":true,"awards":true,"gift_from":true,"gift_relationship":true,"child_rating":true,"read_count":true,"cover_image_url":true,"cover_source":true,"dewey_decimal_class":true,"description":true,"language":true,"subject_places":true,"subject_people":true,"subject_times":true,"series":true,"age_range":true,"source":true,"isbn":false,"condition":false,"location":false,"notes":false,"date_received":false,"last_read_date":false}`
+const guestVisHideNotesAuthors = `{"title":true,"subtitle":true,"authors":false,"illustrators":true,"publisher":true,"publication_year":true,"page_count":true,"book_type":true,"reading_levels":true,"genres":true,"themes":true,"awards":true,"gift_from":true,"gift_relationship":true,"child_rating":true,"read_count":true,"cover_image_url":true,"cover_source":true,"dewey_decimal_class":true,"description":true,"language":true,"subject_places":true,"subject_people":true,"subject_times":true,"series":true,"age_range":true,"isbn":false,"condition":false,"location":false,"notes":false,"date_received":false,"last_read_date":false}`
 
 // newTemplates loads the real page templates with the production func map.
 func newTemplates(t *testing.T) map[string]*template.Template {
@@ -128,7 +128,7 @@ func TestGuestVisibility_StrippedOnListDetailAndJSONSearch(t *testing.T) {
 		}
 	}
 
-	// The JSON search selects only id/title/authors/source, so authors IS the
+	// The JSON search selects only id/title/authors, so authors IS the
 	// asserted field here. The admin list/detail assertions above cover the
 	// other hidden fields.
 	adminJSON := get(admin, "/books/search?q=gorilla")
