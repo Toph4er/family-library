@@ -27,7 +27,7 @@ concurrency:
 jobs:
   # ---- Stage: test (was: backend-test) ----
   test:
-    name: backend-test (vet + test + 15% coverage gate)
+    name: backend-test (vet + test + 50% coverage gate)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -47,15 +47,15 @@ jobs:
         run: go vet ./...
       - name: go test with coverage
         run: go test -coverpkg=github.com/Toph4er/family-library/... ./... -coverprofile=coverage.out
-      - name: Coverage report + 15% gate (awk instead of bc)
+      - name: Coverage report + 50% gate (awk instead of bc)
         run: |
           go tool cover -func=coverage.out
           TOTAL_COV=$(go tool cover -func=coverage.out | grep "total:" | awk '{print $3}' | sed 's/%//')
-          if ! awk -v c="$TOTAL_COV" 'BEGIN { exit (c < 15) ? 1 : 0 }'; then
-            echo "Coverage ${TOTAL_COV}% is below the 15% threshold"
+          if ! awk -v c="$TOTAL_COV" 'BEGIN { exit (c < 50) ? 1 : 0 }'; then
+            echo "Coverage ${TOTAL_COV}% is below the 50% threshold"
             exit 1
           fi
-          echo "Coverage ${TOTAL_COV}% meets the 15% threshold"
+          echo "Coverage ${TOTAL_COV}% meets the 50% threshold"
       - name: Upload coverage.out
         uses: actions/upload-artifact@v7
         with:

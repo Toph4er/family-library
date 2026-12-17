@@ -26,8 +26,8 @@ backend-test:
     - go tool cover -func=coverage.out
     - |
       TOTAL_COV=$(go tool cover -func=coverage.out | grep "total:" | awk '{print $3}' | sed 's/%//')
-      if ! awk -v c="$TOTAL_COV" 'BEGIN { exit (c < 15) ? 1 : 0 }'; then
-        echo "Coverage ${TOTAL_COV}% is below the 15% threshold"
+      if ! awk -v c="$TOTAL_COV" 'BEGIN { exit (c < 50) ? 1 : 0 }'; then
+        echo "Coverage ${TOTAL_COV}% is below the 50% threshold"
         exit 1
       fi
   artifacts:

@@ -226,7 +226,7 @@ You can use any reverse proxy (Traefik, Caddy, manual nginx, etc.) instead. Just
 
 A GitLab CI pipeline is included (`.gitlab-ci.yml`) for automated testing, building, and deployment. It is **not required** for self-hosting — see the Docker instructions above.
 
-1. **Test** — `go vet` + `go test` with coverage (15% minimum threshold)
+1. **Test** — `go vet` + `go test` with coverage (50% minimum threshold)
 2. **Build** — Multi-stage Docker build and push to registry
 3. **Security** — Trivy filesystem scan, `gosec` static analysis, `golangci-lint`, `govulncheck`
 4. **Deploy** — Pull latest image, start container, health check, and automatic rollback on failure
