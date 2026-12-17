@@ -182,8 +182,8 @@ func TestBookSelector_InitialLoadReturnsFullModal(t *testing.T) {
 }
 
 // seedBook inserts a book (title + authors) into the test database and keeps
-// the FTS index in sync (external-content FTS5 tables are not auto-synced; the
-// app writes both tables explicitly, e.g. reading_log.go external-book path).
+// the FTS index in sync (external-content FTS5 tables are not auto-synced, so
+// this helper writes both the books row and the matching books_fts row).
 func seedBook(t *testing.T, env *testEnv, title, authors string) {
 	t.Helper()
 	result, err := env.db.Exec("INSERT INTO books (title, authors) VALUES (?, ?)", title, authors)

@@ -105,9 +105,9 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		// Load book title, page count, and source
+		// Load book title and page count
 		var book models.Book
-		err = db.QueryRowContext(r.Context(), "SELECT id, title, page_count, COALESCE(source, 'collection') FROM books WHERE id = ?", bookID).Scan(&book.ID, &book.Title, &book.PageCount, &book.Source)
+		err = db.QueryRowContext(r.Context(), "SELECT id, title, page_count FROM books WHERE id = ?", bookID).Scan(&book.ID, &book.Title, &book.PageCount)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -116,9 +116,6 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 			HTMLServerError(w, r)
 			return
 		}
-
-		// Determine initial mode: external if book source is 'external'
-		isExternal := book.Source == "external"
 
 		readers, err := loadReadingLogReaders(r.Context(), db)
 		if err != nil {
@@ -140,7 +137,6 @@ func HTMLReadingLogFormHandler(db *sql.DB) http.HandlerFunc {
 		if err := fragmentTemplate("reading-log-form").ExecuteTemplate(w, "partials/reading-log-form", readingLogFormData{
 			BookID:             bookIDStr,
 			BookTitle:          book.Title,
-			IsExternal:         isExternal,
 			MaxPage:            maxPage,
 			EndPagePlaceholder: endPagePlaceholder,
 			Readers:            readers,
@@ -191,7 +187,6 @@ func loadReadingLogTZ(r *http.Request, db *sql.DB) *time.Location {
 type readingLogFormData struct {
 	BookID             string
 	BookTitle          string
-	IsExternal         bool
 	MaxPage            int
 	EndPagePlaceholder string
 	Readers            []readerOption
@@ -208,38 +203,14 @@ func HTMLCreateReadingLogHandler(db *sql.DB, readingLogRepo repository.ReadingLo
 			return
 		}
 
-		// Check if this is an external book
-		var err error
-		externalTitle := strings.TrimSpace(r.FormValue("external_title"))
-		externalAuthor := strings.TrimSpace(r.FormValue("external_author"))
-		externalLocation := strings.TrimSpace(r.FormValue("external_location"))
-
-		var bookID int64
-		if externalTitle != "" {
-			// Create a new external book
-			err = db.QueryRowContext(
-				r.Context(),
-				"INSERT INTO books (title, authors, location, source) VALUES (?, ?, ?, 'external') RETURNING id",
-				externalTitle, externalAuthor, externalLocation,
-			).Scan(&bookID)
-			if err != nil {
-				HTMLResponseMessage(w, r, http.StatusInternalServerError, "Failed to create external book")
-				return
-			}
-
-			// The FTS index is maintained automatically by the books_fts_ai
-			// trigger (migrations/00017_books_fts_triggers.sql); no manual
-			// books_fts write is needed here.
-		} else {
-			// Use the existing book_id from the form
-			bookIDStr := strings.TrimSpace(r.FormValue("book_id"))
-			bookID, err = strconv.ParseInt(bookIDStr, 10, 64)
-			if err != nil || bookID == 0 {
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid book ID")))
-				return
-			}
+		// Use the existing book_id from the form
+		bookIDStr := strings.TrimSpace(r.FormValue("book_id"))
+		bookID, err := strconv.ParseInt(bookIDStr, 10, 64)
+		if err != nil || bookID == 0 {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(HTMLResponseMessageBody("Invalid book ID")))
+			return
 		}
 
 		// Handle reader name: use manual input if "other" was selected, otherwise use select value

@@ -304,7 +304,6 @@
 
       // Form field toggles (reading-log new/edit forms):
       // - [data-hide-when-checked="#sel,#sel"]: hide targets while checked.
-      // - #rl-external-toggle: external-book mode swaps sections + required.
       // - #rl-reader: "other" reveals and focuses the manual name input.
       document.addEventListener('change', function(e) {
         var el = e.target;
@@ -315,20 +314,6 @@
             var t = document.querySelector(sel.trim());
             if (t) t.style.display = el.checked ? 'none' : '';
           });
-        }
-        if (el.id === 'rl-external-toggle') {
-          var ext = !!el.checked;
-          var pf = document.getElementById('rl-page-fields');
-          var cf = document.getElementById('rl-collection-fields');
-          var ef = document.getElementById('rl-external-fields');
-          if (pf) pf.style.display = ext ? 'none' : '';
-          if (cf) cf.style.display = ext ? 'none' : '';
-          if (ef) ef.style.display = ext ? '' : 'none';
-          var et = document.getElementById('rl-external-title');
-          if (et) et.required = ext;
-          var rd = document.getElementById('rl-reader');
-          if (rd) rd.required = !ext;
-          return;
         }
         if (el.id === 'rl-reader') {
           var other = document.getElementById('rl-reader-other');
